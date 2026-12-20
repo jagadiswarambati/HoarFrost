@@ -39,6 +39,7 @@ openapi:
 check: lint type test
 	$(PY) scripts/check_openapi_drift.py
 	$(PY) scripts/verify_rules.py
+	$(PY) scripts/contrast_check.py
 
 build:
 	sam validate --lint

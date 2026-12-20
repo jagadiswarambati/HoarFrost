@@ -1,8 +1,16 @@
 import type { Metadata } from "next";
-import { Noto_Sans_Devanagari } from "next/font/google";
-import Link from "next/link";
+import { Inter, Noto_Sans_Devanagari } from "next/font/google";
 import type { ReactNode } from "react";
+import { Footer } from "@/components/ui/Footer";
+import { NavBar } from "@/components/ui/NavBar";
 import "./globals.css";
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "600", "700"],
+  display: "swap",
+  variable: "--font-inter",
+});
 
 const notoDevanagari = Noto_Sans_Devanagari({
   subsets: ["devanagari", "latin"],
@@ -19,36 +27,22 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={notoDevanagari.variable}>
+    <html lang="en" className={`${inter.variable} ${notoDevanagari.variable}`}>
       <body>
         <a href="#main-content" className="skip-link">
           Skip to main content
         </a>
-        <header className="site-header">
-          <div className="site-header-inner">
-            <Link href="/" className="brand-link">
-              <span aria-hidden="true">❄</span>
-              <span>Hoarfrost</span>
-            </Link>
-            <nav aria-label="Primary" className="site-nav">
-              <Link href="/" className="nav-link">
-                Home
-              </Link>
-            </nav>
+        <noscript>
+          <div className="noscript-banner" role="alert">
+            JavaScript is disabled. Hoarfrost needs JavaScript to load forecasts and play the
+            simulated Hindi voice alert. Enable JavaScript and reload this page.
           </div>
-        </header>
+        </noscript>
+        <NavBar />
         <main id="main-content" className="site-main">
           {children}
         </main>
-        <footer className="site-footer">
-          <div className="site-footer-inner">
-            <p>
-              Hoarfrost uses a transparent rule-based heuristic, not a validated agronomic model.
-              Evening voice alerts are simulated calls inside this web app, not real telephony.{" "}
-              <Link href="/architecture/">How it works</Link>
-            </p>
-          </div>
-        </footer>
+        <Footer />
       </body>
     </html>
   );

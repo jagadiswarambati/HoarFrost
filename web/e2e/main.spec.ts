@@ -198,7 +198,7 @@ test("judge path with mocked API passes axe on / and /tonight/", async ({ page }
   await doneBtn.click();
   await expect(page.getByText("1 of 2 actions done")).toBeVisible();
   await expect(doneBtn).toHaveAttribute("aria-pressed", "true");
-  await expect(doneBtn).toHaveCSS("background-color", /rgb\((3, 105, 161|7, 89, 133)\)/);
+  await expect(doneBtn).toHaveCSS("background-color", /rgb\((124, 203, 242|156, 217, 246)\)/);
 
   const tonightAxe = await new AxeBuilder({ page }).analyze();
   const tonightSerious = tonightAxe.violations.filter((v) =>
@@ -235,7 +235,7 @@ test("/architecture renders SVGs with alt text, opens Text version, passes axe, 
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "How it works" }).click();
+  await page.getByRole("contentinfo").getByRole("link", { name: "How it works" }).click();
   await page.waitForURL("**/architecture/");
   await expect(page.getByRole("heading", { name: "How Hoarfrost works" })).toBeVisible();
 
@@ -265,6 +265,31 @@ test("/architecture renders SVGs with alt text, opens Text version, passes axe, 
     ["serious", "critical"].includes(v.impact ?? "")
   );
   expect(archSerious).toEqual([]);
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(scrollWidth).toBeLessThanOrEqual(321);
+});
+
+test("/styleguide/ renders tokens & components, passes axe, and supports keyboard nav", async ({
+  page,
+}) => {
+  await page.goto("/styleguide/");
+  await expect(page.getByRole("heading", { name: "Design system styleguide" })).toBeVisible();
+
+  // First Tab lands on the skip link
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
+
+  // Language toggle updates <html lang>
+  await page.getByRole("button", { name: "हिं" }).first().click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "hi");
+
+  const sgAxe = await new AxeBuilder({ page }).analyze();
+  const sgSerious = sgAxe.violations.filter((v) =>
+    ["serious", "critical"].includes(v.impact ?? "")
+  );
+  expect(sgSerious).toEqual([]);
 
   await page.setViewportSize({ width: 320, height: 640 });
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
