@@ -202,9 +202,40 @@ export function TonightClient() {
     <div>
       {replayActive && tonight?.scenario && <ReplayBanner scenario={tonight.scenario} />}
 
-      {offline && (
+      {(offline || tonight?.offline_stale) && (
         <Toast tone="watch">
-          You appear to be offline. Cached view may be stale until your connection returns.
+          <span>
+            Last updated{" "}
+            {(() => {
+              const iso = tonight?.cached_at ?? tonight?.generated_at;
+              if (!iso) return "earlier";
+              const dt = new Date(iso);
+              if (Number.isNaN(dt.getTime())) return "earlier";
+              return new Intl.DateTimeFormat("en-GB", {
+                timeZone: "Asia/Kolkata",
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: false,
+              }).format(dt);
+            })()}{" "}
+            IST, you are offline.
+          </span>{" "}
+          <span lang="hi">
+            अंतिम अपडेट{" "}
+            {(() => {
+              const iso = tonight?.cached_at ?? tonight?.generated_at;
+              if (!iso) return "पहले";
+              const dt = new Date(iso);
+              if (Number.isNaN(dt.getTime())) return "पहले";
+              return new Intl.DateTimeFormat("en-GB", {
+                timeZone: "Asia/Kolkata",
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: false,
+              }).format(dt);
+            })()}{" "}
+            IST, आप ऑफ़लाइन हैं।
+          </span>
         </Toast>
       )}
 

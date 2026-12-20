@@ -236,6 +236,17 @@
   - `web/src/app/page.tsx` & `TonightClient.tsx`: record demo/opened farms automatically in `savedFarms`.
   - Tests: `savedFarms.test.ts` (4-key allowlist, rename/forget/forget-all, storage-throw fallback), `FarmsClient.test.tsx`, updated `ui.test.tsx`, Playwright `/farms/` test (switcher, expired farm + Remove, Sign in hidden, keyboard Tab, axe clean, 320px safe).
 
+### F7 — Minimal PWA manifest and offline service worker (2026-12-20)
+
+- **Role:** AWS Amplify Hosting frontend engineer (Reliability).
+- **What now exists:**
+  - `web/public/manifest.webmanifest` + `web/public/icons/icon-192.png` and `icon-512.png`, linked via Next.js metadata & `viewport.themeColor` in `web/src/app/layout.tsx`.
+  - `web/public/sw.js` & `web/src/components/ServiceWorkerRegister.tsx`: caches the app shell (`ignoreSearch` for `/tonight/?hh=...` navigation) plus `GET .../households/{id}` and `GET .../tonight/{id}` (never caches `POST` or `localhost:11434`). When offline, marks cached `/tonight` responses with `x-hoarfrost-offline-stale: true` and `x-hoarfrost-cached-at`.
+  - `web/src/lib/api.ts` & `TonightClient.tsx`: surfaces `offline_stale` and renders a prominent `role="status"` banner in **English and Hindi**: `"Last updated HH:MM IST, you are offline."` / `"अंतिम अपडेट HH:MM IST, आप ऑफ़लाइन हैं।"` — stale data is never shown without this label.
+  - Tests: `web/src/lib/offline.test.ts`, Playwright test validating `manifest.webmanifest`, both icons, `sw.js`, real `context.setOffline(true)` reload serving cached `/tonight/` with EN/HI offline stale banner, and axe clean (`8/8` passing).
+  - **Note on web deploy:** `H2` Amplify Hosting app creation remains blocked by AWS account quota (`LimitExceededException` in `ap-south-1`), so `./scripts/deploy.sh web` cannot run until the account slot/quota is resolved; static build (`web/out/`) and local checks are ready.
+
+
 
 
 

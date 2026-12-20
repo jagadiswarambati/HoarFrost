@@ -134,6 +134,8 @@ export interface TonightResponse {
   inputs?: HourlyPoint[];
   scenario?: ScenarioInfo | null;
   modules?: ModuleResult[];
+  offline_stale?: boolean;
+  cached_at?: string | null;
 }
 
 export interface ActionSummary {
@@ -272,7 +274,10 @@ export function getApiBase(): string {
   return base.replace(/\/+$/, "");
 }
 
-async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+async function requestJsonWithHeaders<T>(
+  path: string,
+  init?: RequestInit
+): Promise<{ data: T; headers: Headers }> {
   const url = `${getApiBase()}${path}`;
   let response: Response;
   try {
@@ -310,7 +315,12 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(response.status, code, msg, reqId);
   }
 
-  return parsed as T;
+  return { data: parsed as T, headers: response.headers };
+}
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const { data } = await requestJsonWithHeaders<T>(path, init);
+  return data;
 }
 
 export async function createHousehold(
@@ -340,7 +350,15 @@ export async function getTonight(
   if (kind !== "4pm") params.set("kind", kind);
   const qs = params.toString();
   const query = qs ? `?${qs}` : "";
-  return requestJson<TonightResponse>(`/tonight/${encodeURIComponent(householdId)}${query}`);
+  const { data, headers } = await requestJsonWithHeaders<TonightResponse>(
+    `/tonight/${encodeURIComponent(householdId)}${query}`
+  );
+  const isOfflineStale = headers?.get?.("x-hoarfrost-offline-stale") === "true";
+  const cachedAt = headers?.get?.("x-hoarfrost-cached-at") ?? null;
+  if (isOfflineStale) {
+    return { ...data, offline_stale: true, cached_at: cachedAt };
+  }
+  return data;
 }
 
 export async function runEveningCall(

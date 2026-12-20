@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Noto_Sans_Devanagari } from "next/font/google";
 import type { ReactNode } from "react";
+import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { Footer } from "@/components/ui/Footer";
 import { NavBar } from "@/components/ui/NavBar";
 import "./globals.css";
@@ -23,6 +24,11 @@ export const metadata: Metadata = {
   title: "Hoarfrost — Cold-night action agent",
   description:
     "Designed for farming households in India. Frost risk uses a transparent rule-based heuristic; evening alerts are simulated calls inside this web app.",
+  manifest: "/manifest.webmanifest",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0B1220",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -43,6 +49,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           {children}
         </main>
         <Footer />
+        <ServiceWorkerRegister />
       </body>
     </html>
   );
