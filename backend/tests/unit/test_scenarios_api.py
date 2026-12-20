@@ -11,7 +11,7 @@ from hoarfrost.adapters.audio_cache import AudioCache, MemoryAudioStore
 from hoarfrost.adapters.memory_store import MemoryStore
 from hoarfrost.adapters.replay import ReplayProvider
 from hoarfrost.domain.config import load_thresholds
-from hoarfrost.domain.models import CropClass, HourlyPoint
+from hoarfrost.domain.models import CropClass, FieldPosition, HourlyPoint
 from hoarfrost.domain.risk import assess_night
 from hoarfrost.domain.timeutil import IST, night_window
 from hoarfrost.handlers import api
@@ -166,7 +166,7 @@ def test_tonight_replay_matches_fixture_and_does_not_leak_to_live() -> None:
         anchor_date=date(2026, 12, 20),
         crops=[CropClass.SENSITIVE],
         config=load_thresholds(),
-        field_position="low_lying",
+        field_position=FieldPosition.LOW_LYING,
     )
 
     # 1. Replay request never hits live weather

@@ -22,6 +22,7 @@ lint:
 	$(RUFF) check --config backend/pyproject.toml backend/src backend/tests backend/build_lambda.py scripts
 	$(RUFF) format --config backend/pyproject.toml --check backend/src backend/tests backend/build_lambda.py scripts
 	$(NPM) --prefix web run lint
+	$(NPM) --prefix web run format:check
 
 type:
 	$(MYPY) --config-file backend/pyproject.toml backend/src/hoarfrost
