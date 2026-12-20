@@ -53,7 +53,7 @@ strict = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-addopts = "-q --cov=hoarfrost --cov-report=term-missing --cov-fail-under=80"
+addopts = "-q -m 'not network' --cov=hoarfrost --cov-report=term-missing --cov-fail-under=80"
 markers = [
   "network: tests that hit live network endpoints (skipped in CI)",
 ]

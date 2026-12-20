@@ -10,7 +10,7 @@ Source: `PROMPT.md` section 5. Each layer updates the `Test` and `Status` column
 | R4 | Household profile and assessment API with validation | L5 | — | Not started (L5) |
 | R5 | Accessible web app usable by a stranger in 30 seconds | L7 | — | Not started (L7) |
 | R6 | Closed loop: actions confirmed done or skipped | L8 | — | Not started (L8) |
-| R7 | Live and replay data modes, replay always labelled | L4, L9 | — | Not started (L4) |
+| R7 | Live and replay data modes, replay always labelled | L4, L9 | `backend/tests/unit/test_open_meteo.py`, `test_replay.py`, `test_caching_weather.py` | In progress (L4 adapters done; H3 real fixture pending) |
 | R8 | Livestock and heater modules from the same engine | L10 | — | Not started (L10) |
 | R9 | Credibility: fitted parameters, backtest, sourced facts | W1, L12 | — | Not started (W1/L12) |
 | R10 | Group view for scale | W2 | — | Not started (W2) |

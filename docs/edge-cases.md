@@ -9,10 +9,10 @@ Source: `PROMPT.md` section 6. Every E-ID must have a test in its owning layer (
 | E1 | "Tonight" anchoring: at 02:00, 06:59, 07:00, 12:00, 16:00, 20:00 the right night is chosen (before 07:00 it is still last evening's night). | L2, L5 | `backend/tests/unit/test_timeutil.py` |
 | E2 | Windows cross midnight; all datetimes are timezone-aware `Asia/Kolkata` (Lambda runs in UTC; never use naive datetimes). | L2 | `backend/tests/unit/test_timeutil.py`, `test_risk.py` |
 | E3 | Missing hourly values; fewer than 6 usable of the 9 hours; all missing. | L2 | `backend/tests/unit/test_risk.py` |
-| E4 | Units and impossible values: wind must be m/s; reject wind over 60 m/s, temperature outside −60..60, cloud outside 0..100. | L2, L4 | `backend/tests/unit/test_risk.py` (L2 domain validators) |
-| E5 | Weather API down, slow, 429, malformed, partial. | L4 | — |
-| E6 | Cache older than 12 hours is never used; cached data is labelled `cache`. DynamoDB TTL deletion lags, so reads must check expiry themselves. | L4, L5 | — |
-| E7 | Replay fixture missing or invalid; replay never mixes with live. | L4, L9 | — |
+| E4 | Units and impossible values: wind must be m/s; reject wind over 60 m/s, temperature outside −60..60, cloud outside 0..100. | L2, L4 | `backend/tests/unit/test_risk.py`, `test_open_meteo.py` |
+| E5 | Weather API down, slow, 429, malformed, partial. | L4 | `backend/tests/unit/test_open_meteo.py` |
+| E6 | Cache older than 12 hours is never used; cached data is labelled `cache`. DynamoDB TTL deletion lags, so reads must check expiry themselves. | L4, L5 | `backend/tests/unit/test_caching_weather.py` (L4 boundary) |
+| E7 | Replay fixture missing or invalid; replay never mixes with live. | L4, L9 | `backend/tests/unit/test_replay.py` (L4 loader) |
 | E8 | Coordinates outside the supported area (India bounding box 6–38 N, 68–98 E) are rejected; sea points rejected only if the provider returns no data. | L4, L5 | — |
 | E9 | Warm nights: a warm location gets LOW and a calm "no cold risk tonight" message, with no alarmism and no livestock or heater advice. | L2, L10 | `backend/tests/unit/test_risk.py` (L2 flag) |
 | E10 | Multi-crop households: the most sensitive crop decides the level; per-crop lines are shown; no crops means no frost module but livestock and heater still work. | L2, L10 | `backend/tests/unit/test_risk.py` (L2) |

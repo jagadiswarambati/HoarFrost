@@ -57,3 +57,17 @@
 - **Verification:** 69 pytest tests passing, `TOTAL` coverage 96.61% (`numbers_hi` 100%, `advice` 98%, `i18n` 100%), `mypy --strict` clean on `domain/` & `ports/`.
 - **Open item (Human Gate H4):** Fluent Hindi speaker must review `backend/config/advice.json` and `i18n/hi.py`, then set `reviewed_by`.
 
+### L4 — Adapter: weather provider, cache semantics, replay fixtures (2026-12-20)
+
+- **Role:** AWS Integration and Reliability Engineer (timeouts, caching, graceful degradation; Reliability & Performance Efficiency).
+- **What now exists:**
+  - `backend/src/hoarfrost/domain/errors.py`: `DomainError`, `NotFound`, `UpstreamUnavailable`.
+  - `backend/src/hoarfrost/ports/weather.py`: `DataSource`, `CACHE_TTL` (12 h), `WeatherResult`, `CacheEntry` (with `is_expired(now)` checking `now >= expires_at`), `WeatherProvider`, `WeatherCache`.
+  - `backend/src/hoarfrost/adapters/open_meteo.py`: `OpenMeteoProvider` (`wind_speed_unit=ms`, `timezone=Asia/Kolkata`, `past_days=1`, `forecast_days=3`, 3 s timeout, 2 retries with backoff+jitter on 429/5xx/transport errors, no retry on other 4xx, rounds coords to 2 dp, Pydantic + `m/s` unit check).
+  - `backend/src/hoarfrost/adapters/replay.py`: `ReplayMetadata`, `list_replay_scenarios`, `ReplayProvider` (safe id check, Pydantic validation, `NotFound` on missing/invalid, never falls through to live).
+  - `backend/src/hoarfrost/adapters/caching_weather.py`: `CachingProvider` (returns `cache` when `< 12 h`, fetches live when absent/expired, optional `prefer_live` falls back to valid cache on `UpstreamUnavailable`).
+  - Human-run scripts (not run in CI): `scripts/fetch_replay.py`, `scripts/pick_demo_location.py`.
+  - Fixtures: `backend/tests/fixtures/open_meteo_sample.json`, `replay_sample_cold.json` (synthetic unit-test fixture, NOT real historical weather).
+  - Tests: `test_open_meteo.py`, `test_replay.py`, `test_caching_weather.py`, `backend/tests/contract/test_open_meteo_network.py` (`@pytest.mark.network`).
+- **Open item (Human Gate H3):** Run `scripts/fetch_replay.py` against the Open-Meteo archive API for a real cold night (verifying engine returns `HIGH`) and run `scripts/pick_demo_location.py` to choose and record the default demo location in `docs/adr/`.
+
