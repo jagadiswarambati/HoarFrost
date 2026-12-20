@@ -81,3 +81,35 @@ class Store(Protocol):
     ) -> int:
         """Atomically increment a daily counter up to ``limit``; raises RateLimitExceeded."""
         ...
+
+    def put_call(
+        self,
+        household_id: str,
+        anchor_date: date,
+        kind: str,
+        payload: dict[str, Any],
+        *,
+        ttl: int,
+        if_not_exists: bool = True,
+    ) -> None:
+        """Store a call record under ``CALL#{anchor}#{kind}`` (audio_key only, never URL)."""
+        ...
+
+    def get_call(
+        self, household_id: str, anchor_date: date, kind: str, *, now: datetime
+    ) -> dict[str, Any] | None:
+        """Return a stored call record if present and unexpired."""
+        ...
+
+    def put_action(
+        self,
+        household_id: str,
+        anchor_date: date,
+        action_id: str,
+        payload: dict[str, Any],
+        *,
+        ttl: int,
+        if_not_exists: bool = True,
+    ) -> None:
+        """Create an action confirmation item under ``ACT#{anchor}#{action_id}``."""
+        ...

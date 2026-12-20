@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from datetime import date, datetime
 from typing import Any
 
@@ -20,6 +21,7 @@ class MemoryStore:
 
     def __init__(self) -> None:
         self._items: dict[tuple[str, str], dict[str, Any]] = {}
+        self._lock = threading.Lock()
 
     def create_household(self, profile: HouseholdProfile) -> None:
         pk = f"HH#{profile.household_id}"
@@ -120,5 +122,54 @@ class MemoryStore:
 
     def force_expire(self, pk: str, sk: str, *, ttl: int) -> None:
         """Test helper simulating DynamoDB TTL deletion lag (item present but expired)."""
-        if (pk, sk) in self._items:
-            self._items[(pk, sk)]["ttl"] = ttl
+        with self._lock:
+            if (pk, sk) in self._items:
+                self._items[(pk, sk)]["ttl"] = ttl
+
+    def put_call(
+        self,
+        household_id: str,
+        anchor_date: date,
+        kind: str,
+        payload: dict[str, Any],
+        *,
+        ttl: int,
+        if_not_exists: bool = True,
+    ) -> None:
+        key = (f"HH#{household_id}", f"CALL#{anchor_date.isoformat()}#{kind}")
+        with self._lock:
+            if if_not_exists and key in self._items:
+                raise AlreadyExists(f"Call already exists: {key}")
+            self._items[key] = {"payload": dict(payload), "ttl": ttl}
+
+    def get_call(
+        self, household_id: str, anchor_date: date, kind: str, *, now: datetime
+    ) -> dict[str, Any] | None:
+        key = (f"HH#{household_id}", f"CALL#{anchor_date.isoformat()}#{kind}")
+        with self._lock:
+            item = self._items.get(key)
+        if item is None or not _is_alive(int(item["ttl"]), now):
+            return None
+        payload = item["payload"]
+        return dict(payload) if isinstance(payload, dict) else None
+
+    def put_action(
+        self,
+        household_id: str,
+        anchor_date: date,
+        action_id: str,
+        payload: dict[str, Any],
+        *,
+        ttl: int,
+        if_not_exists: bool = True,
+    ) -> None:
+        key = (f"HH#{household_id}", f"ACT#{anchor_date.isoformat()}#{action_id}")
+        with self._lock:
+            if if_not_exists and key in self._items:
+                raise AlreadyExists(f"Action already exists: {key}")
+            self._items[key] = {"payload": dict(payload), "ttl": ttl}
+
+    def raw_item(self, pk: str, sk: str) -> dict[str, Any] | None:
+        """Test helper returning the raw stored item."""
+        with self._lock:
+            return self._items.get((pk, sk))

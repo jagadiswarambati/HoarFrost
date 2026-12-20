@@ -6,7 +6,7 @@ Source: `PROMPT.md` section 5. Each layer updates the `Test` and `Status` column
 | --- | --- | --- | --- | --- |
 | R1 | Compute an explained frost risk for a household's night | L2, L4, L5 | `test_risk.py`, `test_open_meteo.py`, `test_households_api.py`, smoke `S4` | Done (L5 live `S4` green) |
 | R2 | Advice and call scripts in Hindi and English, always with transcript | L3 | `backend/tests/unit/test_advice.py`, `test_numbers_hi.py` | Done (L3) |
-| R3 | Voice output (Hindi audio) with graceful fallback to text | L6 | — | Not started (L6) |
+| R3 | Voice output (Hindi audio) with graceful fallback to text | L6 | `test_polly_and_audio.py`, `test_calls_api.py`, smoke `S5` | Done (L6 live `S5` green, `audio_status=ready`) |
 | R4 | Household profile and assessment API with validation | L5 | `test_households_api.py`, `test_dynamo_store.py`, smoke `S2`-`S4` | Done (L5 live `S2`-`S4` green) |
 | R5 | Accessible web app usable by a stranger in 30 seconds | L7 | — | Not started (L7) |
 | R6 | Closed loop: actions confirmed done or skipped | L8 | — | Not started (L8) |

@@ -96,3 +96,20 @@
 - **Error codes used:** `invalid_input` (400/405/409), `not_found` (404), `internal` (500).
 - **Note:** `scripts/smoke.py` `S2` enforces rejecting emoji & HTML names at `POST /households`; `domain/advice.py` `sanitize_name` remains defense-in-depth.
 
+### L6 — Voice out: Polly audio cached in S3 (2026-12-20)
+
+- **Role:** AWS AI Services Engineer (Amazon Polly, S3 presigned URLs; Security, Performance Efficiency, Cost Optimisation).
+- **Audio key scheme:** `audio/{sha256(voice_id|engine|text)}.mp3`. DynamoDB stores `audio_key` only (never presigned URLs); 15-minute (`900 s`) presigned GET URLs are regenerated on every response.
+- **Call & action item shapes:**
+  - `HH#{id}` / `CALL#{anchor}#{kind}` (TTL 7 days, conditional `attribute_not_exists` write for idempotency under concurrent calls).
+  - `HH#{id}` / `ACT#{anchor}#{action_id}` (TTL 7 days, conditional write, initial `status: "pending"` for L8).
+- **What now exists:**
+  - `backend/src/hoarfrost/ports/speech.py`: `Synthesizer`, `AudioObjectStore`.
+  - `backend/src/hoarfrost/adapters/polly.py`: `PollySynthesizer` (`Kajal`, `neural`, `hi-IN`, `mp3`, `TextType="text"` only, 5 s timeout, 2 retries with backoff+jitter, rejects `>1500` chars before calling Polly).
+  - `backend/src/hoarfrost/adapters/audio_cache.py`: `make_audio_key`, `AudioCache`, `S3AudioStore` (explicit regional `s3.{region}.amazonaws.com` `s3v4` virtual-hosted endpoint — fixes `AuthorizationQueryParametersError` on fresh `ap-south-1` buckets), `MemoryAudioStore`.
+  - `POST /calls/{household_id}/run` in `handlers/api.py`: `kind` in `{"4pm", "8pm"}`, idempotent check before daily cap (`50/day` → `429`), Polly failure degrades cleanly to `audio_status: "unavailable"` with transcripts intact + Powertools `FallbackUsed{reason=polly}` metric.
+  - `template.yaml`: `polly:SynthesizeSpeech` (commented `*`), S3 `GetObject`/`PutObject` on `audio/*`, S3 `ListBucket` conditioned on `s3:prefix: audio/*` (so missing keys return `404` instead of `403`).
+  - Regenerated `docs/openapi.json` and `web/src/api/schema.d.ts`.
+  - Smoke `S5` added to `scripts/smoke.py`.
+- **Live verification (`ap-south-1`):** `S0`–`S5` ALL PASS (`S5: 200 idempotent audio_status=ready`). Sample MP3 downloaded from presigned URL: `audio/mpeg`, `20780` bytes, `b'ID3\x04'` header (saved in scratch for human listening check).
+

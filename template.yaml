@@ -101,6 +101,26 @@ Resources:
                   - dynamodb:Query
                   - dynamodb:DeleteItem
                 Resource: !GetAtt HoarfrostTable.Arn
+              - Sid: PollySynthesize
+                Effect: Allow
+                Action:
+                  - polly:SynthesizeSpeech
+                Resource: "*" # polly:SynthesizeSpeech does not support resource-level ARN scoping
+              - Sid: AudioObjectReadWrite
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource: !Sub "${HoarfrostBucket.Arn}/audio/*"
+              - Sid: AudioPrefixListForHeadObject
+                Effect: Allow
+                Action:
+                  - s3:ListBucket
+                Resource: !GetAtt HoarfrostBucket.Arn
+                Condition:
+                  StringLike:
+                    s3:prefix:
+                      - audio/*
 
   ApiFunction:
     Type: AWS::Serverless::Function
@@ -147,6 +167,12 @@ Resources:
             ApiId: !Ref HoarfrostHttpApi
             Path: /tonight/{id}
             Method: GET
+        CallsRunPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HoarfrostHttpApi
+            Path: /calls/{id}/run
+            Method: POST
         DefaultRoute:
           Type: HttpApi
           Properties:

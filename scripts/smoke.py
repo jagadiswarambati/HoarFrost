@@ -213,6 +213,57 @@ def step_s4_tonight(api_url: str | None) -> str:
     return f"200 source={body['data_source']} level={assessment['level']}"
 
 
+@register("S5", "POST /calls/{id}/run Devanagari, idempotent, audio URL", requires_live=True)
+def step_s5_run_call(api_url: str | None) -> str:
+    assert api_url is not None
+    base = api_url.rstrip("/")
+    hh_id = _STATE.get("household_id")
+    if not hh_id:
+        st, _, created = _http_request(
+            f"{base}/households", method="POST", body=json.dumps(DEMO_PROFILE)
+        )
+        if st != 201:
+            raise AssertionError(f"helper create failed: {st} {created}")
+        hh_id = str(created["household_id"])
+        _STATE["household_id"] = hh_id
+
+    payload = json.dumps({"kind": "4pm"})
+    st1, _, call1 = _http_request(f"{base}/calls/{hh_id}/run", method="POST", body=payload)
+    if st1 != 200:
+        raise AssertionError(f"first call run failed: {st1} {call1}")
+    text_hi = str(call1.get("text_hi") or "")
+    text_en = str(call1.get("text_en") or "")
+    if not any("\u0900" <= ch <= "\u097f" for ch in text_hi):
+        raise AssertionError(f"text_hi missing Devanagari: {text_hi!r}")
+    if not text_en.strip():
+        raise AssertionError("text_en is empty")
+    if call1.get("simulated") is not True:
+        raise AssertionError(f"expected simulated=True, got {call1.get('simulated')!r}")
+    audio_status = call1.get("audio_status")
+    if audio_status not in {"ready", "unavailable"}:
+        raise AssertionError(f"unexpected audio_status: {audio_status!r}")
+
+    st2, _, call2 = _http_request(f"{base}/calls/{hh_id}/run", method="POST", body=payload)
+    if st2 != 200:
+        raise AssertionError(f"second call run failed: {st2} {call2}")
+    if call2.get("call_id") != call1.get("call_id"):
+        raise AssertionError(
+            f"call run not idempotent: {call1.get('call_id')!r} != {call2.get('call_id')!r}"
+        )
+
+    if audio_status == "ready":
+        audio_url = call1.get("audio_url")
+        if not isinstance(audio_url, str) or not audio_url:
+            raise AssertionError("audio_status is ready but audio_url is missing")
+        req = urllib.request.Request(audio_url, method="GET")
+        with urllib.request.urlopen(req, timeout=15.0) as resp:
+            ctype = str(resp.headers.get("Content-Type", "")).lower()
+            if resp.status != 200 or not ctype.startswith("audio/"):
+                raise AssertionError(f"audio URL returned {resp.status} content-type={ctype!r}")
+
+    return f"200 idempotent audio_status={audio_status}"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the Hoarfrost smoke ladder.")
     parser.add_argument("--api", default=None, help="Base URL of the deployed HTTP API")

@@ -36,7 +36,7 @@ Source: `PROMPT.md` section 6. Every E-ID must have a test in its owning layer (
 
 | ID | Edge case | Layer | Test |
 | --- | --- | --- | --- |
-| E21 | Polly failure or timeout; text over the character limit; content-hash cache; stored object keys, not URLs (sign on read, so URLs never expire in storage). | L3 (length), L6 | `backend/tests/unit/test_advice.py` (L3 length cap) |
+| E21 | Polly failure or timeout; text over the character limit; content-hash cache; stored object keys, not URLs (sign on read, so URLs never expire in storage). | L3 (length), L6 | `test_advice.py`, `test_polly_and_audio.py`, `test_calls_api.py` |
 | E22 | Audio autoplay blocked or fails; slow network; transcript always visible. | L6, L7 | — |
 | E23 | Microphone denied, absent, or page not on HTTPS; unsupported browser; recording empty or too long; silence. | W4 | — |
 | E24 | Recording format differs by browser (Chrome and Edge webm, Safari mp4 until 18.4, Firefox may produce ogg): detect with `MediaRecorder.isTypeSupported`, send the real container type, map it to the Transcribe `MediaFormat` (`webm`, `mp4`, `ogg`). | W4 | — |
@@ -47,7 +47,7 @@ Source: `PROMPT.md` section 6. Every E-ID must have a test in its owning layer (
 
 | ID | Edge case | Layer | Test |
 | --- | --- | --- | --- |
-| E27 | Idempotency: double clicks, retries and scheduler re-delivery create exactly one call item. | L6, W5 | — |
+| E27 | Idempotency: double clicks, retries and scheduler re-delivery create exactly one call item. | L6, W5 | `test_calls_api.py` (including concurrent threads) |
 | E28 | Action state machine: done twice is a no-op; skipped after done is 409; unknown action is 404; an action id from another household is 404. | L8 | — |
 | E29 | DynamoDB: conditional-check failures handled, throttling retried, item size, manual TTL check on read. | L5 | `test_dynamo_store.py` |
 | E30 | Cold start, Lambda timeout, and the 30-second API Gateway limit. | L1, L5, W4 | — |

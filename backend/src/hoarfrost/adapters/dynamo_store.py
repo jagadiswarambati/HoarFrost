@@ -246,6 +246,75 @@ class DynamoStore:
             raise
         return int(resp["Attributes"]["count"])
 
+    def put_call(
+        self,
+        household_id: str,
+        anchor_date: date,
+        kind: str,
+        payload: dict[str, Any],
+        *,
+        ttl: int,
+        if_not_exists: bool = True,
+    ) -> None:
+        item: dict[str, Any] = {
+            "PK": f"HH#{household_id}",
+            "SK": f"CALL#{anchor_date.isoformat()}#{kind}",
+            "payload_json": json.dumps(payload, sort_keys=True),
+            "ttl": ttl,
+        }
+        kwargs: dict[str, Any] = {"Item": item}
+        if if_not_exists:
+            kwargs["ConditionExpression"] = "attribute_not_exists(PK) AND attribute_not_exists(SK)"
+        try:
+            self._call(lambda: self._table.put_item(**kwargs))
+        except ClientError as exc:
+            if _error_code(exc) == "ConditionalCheckFailedException":
+                raise AlreadyExists("Call already exists") from exc
+            raise
+
+    def get_call(
+        self, household_id: str, anchor_date: date, kind: str, *, now: datetime
+    ) -> dict[str, Any] | None:
+        resp = self._call(
+            lambda: self._table.get_item(
+                Key={
+                    "PK": f"HH#{household_id}",
+                    "SK": f"CALL#{anchor_date.isoformat()}#{kind}",
+                }
+            )
+        )
+        item = resp.get("Item")
+        if not item or not _is_alive(item.get("ttl"), now):
+            return None
+        parsed = json.loads(str(item["payload_json"]))
+        return parsed if isinstance(parsed, dict) else None
+
+    def put_action(
+        self,
+        household_id: str,
+        anchor_date: date,
+        action_id: str,
+        payload: dict[str, Any],
+        *,
+        ttl: int,
+        if_not_exists: bool = True,
+    ) -> None:
+        item: dict[str, Any] = {
+            "PK": f"HH#{household_id}",
+            "SK": f"ACT#{anchor_date.isoformat()}#{action_id}",
+            "payload_json": json.dumps(payload, sort_keys=True),
+            "ttl": ttl,
+        }
+        kwargs: dict[str, Any] = {"Item": item}
+        if if_not_exists:
+            kwargs["ConditionExpression"] = "attribute_not_exists(PK) AND attribute_not_exists(SK)"
+        try:
+            self._call(lambda: self._table.put_item(**kwargs))
+        except ClientError as exc:
+            if _error_code(exc) == "ConditionalCheckFailedException":
+                raise AlreadyExists("Action already exists") from exc
+            raise
+
 
 class StoreWeatherCache:
     """Adapts a Store implementation to the WeatherCache port for CachingProvider."""

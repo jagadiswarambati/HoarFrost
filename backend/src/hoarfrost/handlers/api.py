@@ -5,20 +5,30 @@ from __future__ import annotations
 import json
 import os
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
-from aws_lambda_powertools import Logger
+from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools.event_handler import APIGatewayHttpResolver, Response, content_types
 from aws_lambda_powertools.event_handler.exceptions import NotFoundError
 from aws_lambda_powertools.event_handler.openapi.exceptions import RequestValidationError
+from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
+from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from hoarfrost import __version__
+from hoarfrost.adapters.audio_cache import AudioCache, S3AudioStore
 from hoarfrost.adapters.caching_weather import CachingProvider
 from hoarfrost.adapters.dynamo_store import DynamoStore, StoreWeatherCache
 from hoarfrost.adapters.open_meteo import OpenMeteoProvider
+from hoarfrost.adapters.polly import (
+    DEFAULT_ENGINE,
+    DEFAULT_MAX_TEXT_CHARS,
+    DEFAULT_TIMEOUT_SECONDS,
+    DEFAULT_VOICE_ID,
+    PollySynthesizer,
+)
 from hoarfrost.domain.advice import (
     ActionItem,
     HouseholdContext,
@@ -28,6 +38,7 @@ from hoarfrost.domain.advice import (
 from hoarfrost.domain.config import load_thresholds
 from hoarfrost.domain.errors import UpstreamUnavailable
 from hoarfrost.domain.households import (
+    DAILY_CAPS,
     MAX_BODY_BYTES,
     HouseholdCreateRequest,
     HouseholdProfile,
@@ -38,20 +49,25 @@ from hoarfrost.domain.models import Assessment, RiskLevel
 from hoarfrost.domain.risk import RULES_VERSION, assess_night
 from hoarfrost.domain.timeutil import IST, night_anchor_date, night_window
 from hoarfrost.ports.clock import Clock
-from hoarfrost.ports.store import AlreadyExists, Store
+from hoarfrost.ports.store import AlreadyExists, RateLimitExceeded, Store
 from hoarfrost.ports.weather import WeatherProvider, WeatherResult
 
 logger = Logger(service="hoarfrost")
+metrics = Metrics(namespace="Hoarfrost", service="hoarfrost")
 app = APIGatewayHttpResolver(enable_validation=True)
 
 HOUSEHOLD_TTL = timedelta(days=14)
 ASSESSMENT_TTL = timedelta(days=7)
+CALL_TTL = timedelta(days=7)
+ACTION_TTL = timedelta(days=7)
+COUNTER_TTL = timedelta(days=2)
 
 ALLOWED_METHODS_BY_PATH: dict[str, frozenset[str]] = {
     "/health": frozenset({"GET"}),
     "/households": frozenset({"POST"}),
     "/households/{id}": frozenset({"GET"}),
     "/tonight/{id}": frozenset({"GET"}),
+    "/calls/{id}/run": frozenset({"POST"}),
 }
 
 
@@ -63,20 +79,24 @@ class _SystemClock:
 _CLOCK: Clock = _SystemClock()
 _STORE: Store | None = None
 _WEATHER_LIVE: WeatherProvider | None = None
+_AUDIO_CACHE: AudioCache | None = None
 
 
 def configure_dependencies(
     *,
     store: Store | None = None,
     weather_live: WeatherProvider | None = None,
+    audio_cache: AudioCache | None = None,
     clock: Clock | None = None,
 ) -> None:
     """Inject dependencies for offline handler tests."""
-    global _STORE, _WEATHER_LIVE, _CLOCK
+    global _STORE, _WEATHER_LIVE, _AUDIO_CACHE, _CLOCK
     if store is not None:
         _STORE = store
     if weather_live is not None:
         _WEATHER_LIVE = weather_live
+    if audio_cache is not None:
+        _AUDIO_CACHE = audio_cache
     if clock is not None:
         _CLOCK = clock
 
@@ -94,6 +114,36 @@ def _get_weather_live() -> WeatherProvider:
     if _WEATHER_LIVE is None:
         _WEATHER_LIVE = OpenMeteoProvider(clock=_CLOCK)
     return _WEATHER_LIVE
+
+
+def _get_audio_cache() -> AudioCache:
+    global _AUDIO_CACHE
+    if _AUDIO_CACHE is None:
+        voice_id = os.environ.get("POLLY_VOICE_ID", DEFAULT_VOICE_ID)
+        engine = os.environ.get("POLLY_ENGINE", DEFAULT_ENGINE)
+        max_chars = int(os.environ.get("MAX_TEXT_CHARS", str(DEFAULT_MAX_TEXT_CHARS)))
+        timeout = float(os.environ.get("POLLY_TIMEOUT_SECONDS", str(DEFAULT_TIMEOUT_SECONDS)))
+        bucket_name = os.environ["BUCKET_NAME"]
+        _AUDIO_CACHE = AudioCache(
+            synthesizer=PollySynthesizer(
+                voice_id=voice_id,
+                engine=engine,
+                max_text_chars=max_chars,
+                timeout_seconds=timeout,
+            ),
+            object_store=S3AudioStore(bucket_name),
+            voice_id=voice_id,
+            engine=engine,
+        )
+    return _AUDIO_CACHE
+
+
+class CallRunRequest(BaseModel):
+    """Validated POST /calls/{household_id}/run body."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["4pm", "8pm"]
 
 
 class HealthResponse(BaseModel):
@@ -187,6 +237,8 @@ def _match_allowed_methods(path: str) -> frozenset[str] | None:
     parts = [p for p in path.split("/") if p]
     if len(parts) == 2 and parts[0] in {"households", "tonight"}:
         return ALLOWED_METHODS_BY_PATH.get(f"/{parts[0]}/{{id}}")
+    if len(parts) == 3 and parts[0] == "calls" and parts[2] == "run":
+        return ALLOWED_METHODS_BY_PATH.get("/calls/{id}/run")
     return None
 
 
@@ -404,6 +456,192 @@ def get_tonight(household_id: str) -> Response[dict[str, Any]]:
         },
     )
     return _json_response(200, resp.model_dump(mode="json"))
+
+
+def _build_call_response(record: dict[str, Any], audio_cache: AudioCache) -> dict[str, Any]:
+    """Build call response with a freshly signed 15-min URL (never reads a stored URL)."""
+    audio_key = record.get("audio_key")
+    audio_url: str | None = None
+    audio_status = "unavailable"
+    if isinstance(audio_key, str) and audio_key:
+        try:
+            audio_url = audio_cache.sign_get(audio_key)
+            audio_status = "ready"
+        except (ClientError, BotoCoreError, OSError):
+            audio_url = None
+            audio_status = "unavailable"
+    return {
+        "call_id": record["call_id"],
+        "kind": record["kind"],
+        "text_hi": record["text_hi"],
+        "text_en": record["text_en"],
+        "actions": record["actions"],
+        "audio_url": audio_url,
+        "audio_status": audio_status,
+        "data_source": record["data_source"],
+        "simulated": True,
+        "generated_at": record["generated_at"],
+    }
+
+
+@app.post("/calls/<household_id>/run")
+def run_call(household_id: str) -> Response[dict[str, Any]]:
+    """Generate an idempotent simulated Hindi voice call and cache audio in S3 (L6, E21, E27)."""
+    try:
+        hh_id = parse_household_id(household_id)
+    except ValueError:
+        return _error_response(400, "invalid_input", "Malformed household id.")
+
+    raw_body = app.current_event.decoded_body or ""
+    if len(raw_body.encode("utf-8")) > MAX_BODY_BYTES:
+        return _error_response(400, "invalid_input", "Request body exceeds 256 KB limit.")
+    try:
+        data = json.loads(raw_body)
+        if not isinstance(data, dict):
+            raise ValueError("JSON body must be an object")
+        req = CallRunRequest.model_validate(data)
+    except (json.JSONDecodeError, ValidationError, ValueError):
+        return _error_response(400, "invalid_input", "Invalid call run request payload.")
+
+    now = _CLOCK.now()
+    store = _get_store()
+    profile = store.get_household(hh_id, now=now)
+    if profile is None:
+        return _error_response(404, "not_found", "Household not found.")
+
+    anchor = night_anchor_date(now)
+    audio_cache = _get_audio_cache()
+    existing = store.get_call(hh_id, anchor, req.kind, now=now)
+    if existing is not None:
+        return _json_response(200, _build_call_response(existing, audio_cache))
+
+    yyyymmdd = now.astimezone(IST).strftime("%Y%m%d")
+    try:
+        store.increment_daily_counter(
+            hh_id,
+            yyyymmdd,
+            "calls",
+            limit=DAILY_CAPS["calls"],
+            ttl=int((now + COUNTER_TTL).timestamp()),
+            now=now,
+        )
+    except RateLimitExceeded:
+        return _error_response(429, "rate_limited", "Daily call limit reached.")
+
+    config = load_thresholds()
+    catalog = load_advice()
+    provider = CachingProvider(
+        live=_get_weather_live(),
+        cache=StoreWeatherCache(store, _CLOCK),
+        clock=_CLOCK,
+    )
+    weather_result: WeatherResult | None = None
+    try:
+        weather_result = provider.get_window(profile.lat_rounded, profile.lon_rounded, anchor)
+    except UpstreamUnavailable:
+        weather_result = None
+
+    points = weather_result.points if weather_result is not None else ()
+    data_source = weather_result.source if weather_result is not None else "live"
+    assessment = assess_night(
+        points,
+        anchor_date=anchor,
+        crops=profile.crops,
+        config=config,
+        field_position=profile.field_position,
+    )
+    script = render_call(
+        assessment,
+        HouseholdContext(first_name=profile.first_name, crops=profile.crops),
+        req.kind,
+        catalog=catalog,
+    )
+
+    audio_key: str | None = None
+    try:
+        audio_key, cache_hit = audio_cache.get_or_synthesize(script.text_hi, lang="hi-IN")
+        logger.info(
+            "Audio prepared",
+            extra={
+                "request_id": _request_id(),
+                "hh_ref": hash_household_ref(hh_id),
+                "cache_hit": cache_hit,
+            },
+        )
+    except (UpstreamUnavailable, ValueError, ClientError, BotoCoreError, OSError) as exc:
+        logger.warning(
+            "Polly fallback used",
+            extra={
+                "request_id": _request_id(),
+                "hh_ref": hash_household_ref(hh_id),
+                "error_type": type(exc).__name__,
+            },
+        )
+        metrics.add_dimension(name="reason", value="polly")
+        metrics.add_metric(name="FallbackUsed", unit=MetricUnit.Count, value=1)
+
+    actions_payload = [
+        {
+            "action_id": action.id,
+            "rank": action.rank,
+            "text_hi": action.text_hi,
+            "text_en": action.text_en,
+            "status": "pending",
+        }
+        for action in script.actions
+    ]
+    call_id = f"{anchor.isoformat()}-{req.kind}-{hash_household_ref(hh_id)}"
+    record: dict[str, Any] = {
+        "call_id": call_id,
+        "kind": req.kind,
+        "text_hi": script.text_hi,
+        "text_en": script.text_en,
+        "actions": actions_payload,
+        "audio_key": audio_key,
+        "data_source": data_source,
+        "simulated": True,
+        "generated_at": now.astimezone(IST).isoformat(),
+    }
+
+    try:
+        store.put_call(
+            hh_id,
+            anchor,
+            req.kind,
+            record,
+            ttl=int((now + CALL_TTL).timestamp()),
+            if_not_exists=True,
+        )
+    except AlreadyExists:
+        winner = store.get_call(hh_id, anchor, req.kind, now=now)
+        if winner is not None:
+            return _json_response(200, _build_call_response(winner, audio_cache))
+
+    for act in actions_payload:
+        try:
+            store.put_action(
+                hh_id,
+                anchor,
+                str(act["action_id"]),
+                act,
+                ttl=int((now + ACTION_TTL).timestamp()),
+                if_not_exists=True,
+            )
+        except AlreadyExists:
+            continue
+
+    metrics.add_metric(name="CallsGenerated", unit=MetricUnit.Count, value=1)
+    logger.info(
+        "Call generated",
+        extra={
+            "request_id": _request_id(),
+            "hh_ref": hash_household_ref(hh_id),
+            "kind": req.kind,
+            "data_source": data_source,
+            "audio_ready": audio_key is not None,
+        },
+    )
+    return _json_response(200, _build_call_response(record, audio_cache))
 
 
 def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
