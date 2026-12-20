@@ -1,0 +1,228 @@
+"""Verify automatic RULES.md checks. Extended by later layers; exits non-zero on failure."""
+
+from __future__ import annotations
+
+import ast
+import re
+import subprocess
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+IST = timezone(timedelta(hours=5, minutes=30))
+EVENT_START = datetime(2026, 12, 17, 8, 0, 0, tzinfo=IST)
+EVENT_END = datetime(2026, 12, 20, 23, 59, 59, tzinfo=IST)
+
+FORBIDDEN_DOMAIN_ROOTS = frozenset(
+    {
+        "boto3",
+        "botocore",
+        "httpx",
+        "requests",
+        "aiohttp",
+        "urllib",
+        "aws_lambda_powertools",
+        "random",
+        "time",
+    }
+)
+
+BANNED_README_PATTERNS = [
+    (re.compile(r"\bcrops?\s+(were|are|have been)\s+saved\b", re.IGNORECASE), "claims crops saved"),
+    (re.compile(r"\bfarmers?\s+tested\b", re.IGNORECASE), "claims farmers tested it"),
+    (re.compile(r"\bproven\s+accuracy\b", re.IGNORECASE), "claims proven accuracy"),
+    (re.compile(r"\breal\s+telephony\s+included\b", re.IGNORECASE), "claims real telephony"),
+    (re.compile(r"\bguaranteed\s+frost\b", re.IGNORECASE), "claims guaranteed frost prediction"),
+]
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    name: str
+    status: str  # PASS, FAIL, SKIP
+    detail: str
+
+
+def check_root_documents() -> CheckResult:
+    required = ("README.md", "PROMPT.md", "RULES.md", "ARCHITECTURE.md")
+    missing = [name for name in required if not (ROOT / name).is_file()]
+    if missing:
+        return CheckResult("D-1 root documents", "FAIL", f"Missing: {', '.join(missing)}")
+    return CheckResult("D-1 root documents", "PASS", "All 4 root documents exist")
+
+
+def check_code_layout() -> CheckResult:
+    pkg = ROOT / "backend" / "src" / "hoarfrost"
+    required_dirs = (
+        pkg / "domain",
+        pkg / "ports",
+        pkg / "adapters",
+        pkg / "i18n",
+        pkg / "handlers",
+        pkg / "prompts",
+        pkg / "config",
+        ROOT / "backend" / "config",
+    )
+    missing = [str(p.relative_to(ROOT)) for p in required_dirs if not p.is_dir()]
+    if missing:
+        return CheckResult("A-8 code layout", "FAIL", f"Missing dirs: {', '.join(missing)}")
+    return CheckResult("A-8 code layout", "PASS", "Required directories exist")
+
+
+def check_domain_imports() -> CheckResult:
+    domain_dir = ROOT / "backend" / "src" / "hoarfrost" / "domain"
+    if not domain_dir.is_dir():
+        return CheckResult("A-1 domain purity", "FAIL", "domain/ directory missing")
+    violations: list[str] = []
+    for py_file in sorted(domain_dir.rglob("*.py")):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name.split(".")[0] in FORBIDDEN_DOMAIN_ROOTS:
+                        violations.append(f"{py_file.name}: import {alias.name}")
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                parts = node.module.split(".")
+                if parts[0] in FORBIDDEN_DOMAIN_ROOTS or "adapters" in parts or "handlers" in parts:
+                    violations.append(f"{py_file.name}: from {node.module}")
+    if violations:
+        return CheckResult("A-1 domain purity", "FAIL", "; ".join(violations))
+    return CheckResult("A-1 domain purity", "PASS", "No forbidden imports in domain/")
+
+
+def check_template_iam_wildcards() -> CheckResult:
+    template = ROOT / "template.yaml"
+    if not template.is_file():
+        return CheckResult(
+            "S-1 IAM wildcards", "SKIP", "template.yaml not present yet (added in L1)"
+        )
+    lines = template.read_text(encoding="utf-8").splitlines()
+    violations: list[str] = []
+    in_action = False
+    in_resource = False
+    for idx, raw in enumerate(lines, start=1):
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        code, _, comment = raw.partition("#")
+        code_stripped = code.strip()
+        if re.match(r"^Action\s*:", code_stripped):
+            in_action = True
+            in_resource = False
+            if re.search(r"[\"']?\*[\"']?\s*$", code_stripped.split(":", 1)[1].strip()):
+                violations.append(f"L{idx}: Action wildcard forbidden")
+            continue
+        if re.match(r"^Resource\s*:", code_stripped):
+            in_resource = True
+            in_action = False
+            val = code_stripped.split(":", 1)[1].strip()
+            if val in {"*", '"*"', "'*'"} and not comment.strip():
+                violations.append(f"L{idx}: Resource '*' missing justifying comment")
+            continue
+        if not code_stripped.startswith("-"):
+            in_action = False
+            in_resource = False
+            continue
+        item = code_stripped[1:].strip()
+        if in_action and item in {"*", '"*"', "'*'"}:
+            violations.append(f"L{idx}: Action list wildcard forbidden")
+        if in_resource and item in {"*", '"*"', "'*'"} and not comment.strip():
+            violations.append(f"L{idx}: Resource list '*' missing justifying comment")
+    if violations:
+        return CheckResult("S-1 IAM wildcards", "FAIL", "; ".join(violations))
+    return CheckResult("S-1 IAM wildcards", "PASS", "No unapproved IAM wildcards")
+
+
+def check_prompt_roles() -> CheckResult:
+    prompt_path = ROOT / "PROMPT.md"
+    if not prompt_path.is_file():
+        return CheckResult("L-7 prompt ROLE lines", "FAIL", "PROMPT.md missing")
+    text = prompt_path.read_text(encoding="utf-8")
+    sections = re.split(r"(?m)^###\s+", text)[1:]
+    layer_sections = [s for s in sections if re.match(r"^(?:L\d+|W\d+|A\d+)\s+[—-]", s)]
+    if not layer_sections:
+        return CheckResult("L-7 prompt ROLE lines", "FAIL", "No layer sections found in PROMPT.md")
+    missing_role: list[str] = []
+    for sec in layer_sections:
+        heading = sec.splitlines()[0].strip()
+        if "ROLE:" not in sec:
+            missing_role.append(heading)
+    if missing_role:
+        return CheckResult(
+            "L-7 prompt ROLE lines",
+            "FAIL",
+            f"Missing ROLE: in {', '.join(missing_role)}",
+        )
+    return CheckResult(
+        "L-7 prompt ROLE lines",
+        "PASS",
+        f"All {len(layer_sections)} layer sections contain ROLE:",
+    )
+
+
+def check_readme_banned_claims() -> CheckResult:
+    readme = ROOT / "README.md"
+    if not readme.is_file():
+        return CheckResult("H-1 README claims", "FAIL", "README.md missing")
+    text = readme.read_text(encoding="utf-8")
+    hits = [label for pattern, label in BANNED_README_PATTERNS if pattern.search(text)]
+    if hits:
+        return CheckResult("H-1 README claims", "FAIL", f"Found: {', '.join(hits)}")
+    return CheckResult("H-1 README claims", "PASS", "No banned claims detected")
+
+
+def check_commit_timestamps() -> CheckResult:
+    proc = subprocess.run(
+        ["git", "log", "--format=%H %cI"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return CheckResult(
+            "P-5 commit timestamps", "FAIL", f"git log failed: {proc.stderr.strip()}"
+        )
+    lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    if not lines:
+        return CheckResult("P-5 commit timestamps", "SKIP", "No commits yet")
+    bad: list[str] = []
+    for line in lines:
+        sha, iso_ts = line.split(" ", 1)
+        ts = datetime.fromisoformat(iso_ts).astimezone(IST)
+        if not (EVENT_START <= ts <= EVENT_END):
+            bad.append(f"{sha[:7]} ({ts.isoformat()})")
+    if bad:
+        return CheckResult(
+            "P-5 commit timestamps",
+            "FAIL",
+            f"Outside event window: {', '.join(bad)}",
+        )
+    return CheckResult(
+        "P-5 commit timestamps",
+        "PASS",
+        f"{len(lines)} commit(s) within 17 Dec 08:00 to 20 Dec 23:59 IST",
+    )
+
+
+def main() -> int:
+    checks = [
+        check_root_documents(),
+        check_code_layout(),
+        check_domain_imports(),
+        check_template_iam_wildcards(),
+        check_prompt_roles(),
+        check_readme_banned_claims(),
+        check_commit_timestamps(),
+    ]
+    failed = False
+    for res in checks:
+        print(f"[{res.status:4s}] {res.name}: {res.detail}")
+        if res.status == "FAIL":
+            failed = True
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,63 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "hoarfrost"
+version = "0.1.0"
+description = "Hoarfrost cold-night action agent backend (heuristic frost risk, Hindi voice alerts)."
+requires-python = ">=3.12"
+dependencies = [
+  "aws-lambda-powertools==3.42.1",
+  "pydantic==2.14.4",
+]
+
+[project.optional-dependencies]
+dev = [
+  "hypothesis==6.177.1",
+  "jsonschema==4.26.0",
+  "moto==5.2.7",
+  "mypy==2.5.0",
+  "pip-audit==2.10.1",
+  "pytest==9.2.0",
+  "pytest-cov==7.1.0",
+  "ruff==0.17.8",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/hoarfrost"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "T20", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*.py" = ["T201"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = false
+ignore_missing_imports = true
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["hoarfrost.domain.*", "hoarfrost.ports.*"]
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q --cov=hoarfrost --cov-report=term-missing --cov-fail-under=80"
+markers = [
+  "network: tests that hit live network endpoints (skipped in CI)",
+]
+
+[tool.coverage.run]
+source = ["hoarfrost"]
+branch = true

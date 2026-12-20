@@ -1,0 +1,26 @@
+# Requirements and traceability
+
+Source: `PROMPT.md` section 5. Each layer updates the `Test` and `Status` columns as work is verified.
+
+| ID | Requirement | Layers | Test | Status |
+| --- | --- | --- | --- | --- |
+| R1 | Compute an explained frost risk for a household's night | L2, L4, L5 | — | Not started (L2) |
+| R2 | Advice and call scripts in Hindi and English, always with transcript | L3 | — | Not started (L3) |
+| R3 | Voice output (Hindi audio) with graceful fallback to text | L6 | — | Not started (L6) |
+| R4 | Household profile and assessment API with validation | L5 | — | Not started (L5) |
+| R5 | Accessible web app usable by a stranger in 30 seconds | L7 | — | Not started (L7) |
+| R6 | Closed loop: actions confirmed done or skipped | L8 | — | Not started (L8) |
+| R7 | Live and replay data modes, replay always labelled | L4, L9 | — | Not started (L4) |
+| R8 | Livestock and heater modules from the same engine | L10 | — | Not started (L10) |
+| R9 | Credibility: fitted parameters, backtest, sourced facts | W1, L12 | — | Not started (W1/L12) |
+| R10 | Group view for scale | W2 | — | Not started (W2) |
+| R11 | Questions by text and quick questions | W3 | — | Not started (W3) |
+| R12 | Questions by Hindi speech | W4 | — | Not started (W4) |
+| R13 | Scheduled 4 PM and 8 PM runs | W5 | — | Not started (W5) |
+| R14 | Verified LLM phrasing | W6 | — | Not started (W6) |
+| R15 | Security and privacy | all, audited in L11 | `scripts/verify_rules.py` (baseline scans) | In progress (L0 baseline) |
+| R16 | Reliability and graceful degradation | all, audited in L11 | — | Not started |
+| R17 | Operations: logs, metrics, alarms, runbook | L1, L11 | `scripts/smoke.py` (`S0`), `.github/workflows/ci.yml` | In progress (L0 skeleton) |
+| R18 | Cost and sustainability | L1, L11 | — | Not started (L1) |
+| R19 | Docs, demo pack, preflight, submission | L12 | `scripts/verify_rules.py` (root docs check) | In progress (L0 docs) |
+| R20 | Architecture flowcharts visible in the website (`/architecture`) and generated from `ARCHITECTURE.md` | A1 | — | Not started (A1) |
