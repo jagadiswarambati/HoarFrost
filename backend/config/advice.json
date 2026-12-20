@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "reviewed_by": null,
   "actions": [
     {
@@ -31,6 +31,56 @@
       "text_en": "Keep covers ready and re-check at 10 PM.",
       "basis": "Preparing passive covers early enables rapid response if evening temperatures drop further.",
       "source": "https://www.fao.org/4/y7223e/y7223e00.htm"
+    },
+    {
+      "id": "livestock_bring_calves_inside",
+      "module": "livestock",
+      "level": "HIGH",
+      "rank": 1,
+      "text_hi": "बछड़ों को रात में छत के नीचे सुरक्षित बाड़े में लाएँ।",
+      "text_en": "Bring calves inside a sheltered shed for the night.",
+      "basis": "Overhead shelter reduces overnight exposure to cold air and wind chill for young calves.",
+      "source": "https://ndma.gov.in/Natural-Hazards/Cold-Wave"
+    },
+    {
+      "id": "livestock_dry_bedding",
+      "module": "livestock",
+      "level": "HIGH",
+      "rank": 2,
+      "text_hi": "सूखा बिछावन बिछाएँ और ठंडी हवा रोकने के लिए आड़ लगाएँ।",
+      "text_en": "Provide dry bedding and set up a windbreak against cold air.",
+      "basis": "Dry bedding insulates animals from cold floors and windbreaks reduce convective heat loss.",
+      "source": "https://ndma.gov.in/Natural-Hazards/Cold-Wave"
+    },
+    {
+      "id": "livestock_warm_water",
+      "module": "livestock",
+      "level": "HIGH",
+      "rank": 3,
+      "text_hi": "पशुओं को पीने के लिए गुनगुना पानी दें।",
+      "text_en": "Give calves warm drinking water.",
+      "basis": "Offering lukewarm water supports comfortable drinking during cold nights.",
+      "source": "https://ndma.gov.in/Natural-Hazards/Cold-Wave"
+    },
+    {
+      "id": "heater_no_closed_room",
+      "module": "heater",
+      "level": "HIGH",
+      "rank": 1,
+      "text_hi": "बंद कमरे में कोयला या अंगीठी रखकर न सोएँ।",
+      "text_en": "Never sleep with a charcoal or coal heater in a closed room.",
+      "basis": "Using solid-fuel heaters in unventilated rooms can allow carbon monoxide to accumulate indoors.",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5848400/"
+    },
+    {
+      "id": "heater_keep_window_open",
+      "module": "heater",
+      "level": "HIGH",
+      "rank": 2,
+      "text_hi": "हवा आने-जाने के लिए खिड़की थोड़ी खुली रखें।",
+      "text_en": "Keep a window slightly open so fresh air can move through the room.",
+      "basis": "Cross-ventilation reduces buildup of indoor combustion gases during cold nights.",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5848400/"
     }
   ]
 }

@@ -273,3 +273,21 @@ def test_call_replay_is_isolated_from_live_and_idempotent() -> None:
     assert cl["scenario"] is None
     assert cl["call_id"] != c1["call_id"]
     assert cl["actions"] == []
+
+
+def test_replay_8pm_returns_frost_livestock_and_heater_modules() -> None:
+    _, weather, hh_id = _setup()
+    resp = api.handler(
+        _event("GET", f"/tonight/{hh_id}", query={"scenario": "sample_cold", "kind": "8pm"}),
+        _DummyContext(),  # type: ignore[arg-type]
+    )
+    assert resp["statusCode"] == 200
+    assert weather.calls == 0
+    body = json.loads(resp["body"])
+    assert [m["name"] for m in body["modules"]] == ["frost", "livestock", "heater"]
+
+    bad_kind = api.handler(
+        _event("GET", f"/tonight/{hh_id}", query={"kind": "noon"}),
+        _DummyContext(),  # type: ignore[arg-type]
+    )
+    assert bad_kind["statusCode"] == 400

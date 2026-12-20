@@ -478,6 +478,17 @@ a:hover {
   margin-bottom: 0.5rem;
 }
 
+.module-action-text {
+  margin: 0;
+  font-weight: 600;
+}
+
+.module-action-sub {
+  margin: 0.1rem 0 0;
+  font-size: 0.92rem;
+  color: var(--ink-muted);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .btn,
   .skeleton {

@@ -102,6 +102,14 @@ export function formatReplayBanner(scenario: ScenarioInfo): string {
   return `Replay of a recorded night: ${scenario.place}, ${scenario.night_date}. Not live data.`;
 }
 
+export interface ModuleResult {
+  name: string;
+  level: RiskLevel;
+  trigger_c: number | null;
+  reason: string;
+  actions: ActionItem[];
+}
+
 export interface TonightResponse {
   household_id: string;
   anchor_date: string;
@@ -115,6 +123,7 @@ export interface TonightResponse {
   advice: AdviceSummary;
   warnings: string[];
   scenario?: ScenarioInfo | null;
+  modules?: ModuleResult[];
 }
 
 export interface ActionSummary {
@@ -232,9 +241,14 @@ export async function listScenarios(): Promise<{ scenarios: ScenarioInfo[] }> {
 
 export async function getTonight(
   householdId: string,
-  scenario?: string | null
+  scenario?: string | null,
+  kind: "4pm" | "8pm" = "4pm"
 ): Promise<TonightResponse> {
-  const query = scenario ? `?scenario=${encodeURIComponent(scenario)}` : "";
+  const params = new URLSearchParams();
+  if (scenario) params.set("scenario", scenario);
+  if (kind !== "4pm") params.set("kind", kind);
+  const qs = params.toString();
+  const query = qs ? `?${qs}` : "";
   return requestJson<TonightResponse>(`/tonight/${encodeURIComponent(householdId)}${query}`);
 }
 

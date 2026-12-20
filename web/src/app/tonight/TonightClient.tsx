@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { CallPlayer } from "@/components/CallPlayer";
+import { ModuleCard } from "@/components/ModuleCard";
 import { ProfileCard } from "@/components/ProfileCard";
 import { ReplayBanner } from "@/components/ReplayBanner";
 import { TonightPanel } from "@/components/TonightPanel";
@@ -21,8 +22,10 @@ export function TonightClient() {
   const searchParams = useSearchParams();
   const householdId = searchParams.get("hh")?.trim() ?? "";
   const initialScenario = searchParams.get("scenario")?.trim() || null;
+  const initialKind = searchParams.get("kind")?.trim() === "8pm" ? "8pm" : "4pm";
 
   const [selectedScenario, setSelectedScenario] = useState<string | null>(initialScenario);
+  const [selectedKind, setSelectedKind] = useState<"4pm" | "8pm">(initialKind);
   const [scenarios, setScenarios] = useState<ScenarioInfo[]>([]);
   const [profile, setProfile] = useState<HouseholdProfile | null>(null);
   const [tonight, setTonight] = useState<TonightResponse | null>(null);
@@ -32,7 +35,7 @@ export function TonightClient() {
   const [statusMessage, setStatusMessage] = useState("");
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
-  const requestKey = `${householdId}:${selectedScenario ?? "live"}:${reloadCount}`;
+  const requestKey = `${householdId}:${selectedScenario ?? "live"}:${selectedKind}:${reloadCount}`;
   const loading = Boolean(householdId) && loadedKey !== requestKey;
 
   useEffect(() => {
@@ -55,9 +58,9 @@ export function TonightClient() {
       return;
     }
     let active = true;
-    const key = `${householdId}:${selectedScenario ?? "live"}:${reloadCount}`;
+    const key = `${householdId}:${selectedScenario ?? "live"}:${selectedKind}:${reloadCount}`;
 
-    Promise.all([getHousehold(householdId), getTonight(householdId, selectedScenario)])
+    Promise.all([getHousehold(householdId), getTonight(householdId, selectedScenario, selectedKind)])
       .then(([hh, tonightData]) => {
         if (!active) return;
         setProfile(hh);
@@ -87,7 +90,7 @@ export function TonightClient() {
     return () => {
       active = false;
     };
-  }, [householdId, selectedScenario, reloadCount]);
+  }, [householdId, selectedScenario, selectedKind, reloadCount]);
 
   useEffect(() => {
     if (tonight?.data_source === "replay" && tonight.scenario) {
@@ -155,6 +158,18 @@ export function TonightClient() {
               <option value={selectedScenario}>Replay: {selectedScenario}</option>
             )}
           </select>
+          <label htmlFor="call-kind-select" className="mode-label">
+            Call time
+          </label>
+          <select
+            id="call-kind-select"
+            className="mode-select"
+            value={selectedKind}
+            onChange={(e) => setSelectedKind(e.target.value === "8pm" ? "8pm" : "4pm")}
+          >
+            <option value="4pm">4 PM (crop &amp; livestock)</option>
+            <option value="8pm">8 PM (includes heater safety)</option>
+          </select>
         </section>
       )}
 
@@ -202,10 +217,21 @@ export function TonightClient() {
         <>
           <ProfileCard profile={profile} />
           <TonightPanel data={tonight} headingRef={headingRef} />
+          {tonight.modules && tonight.modules.length > 0 ? (
+            tonight.modules.map((mod) => <ModuleCard key={mod.name} module={mod} />)
+          ) : !tonight.assessment.cold_risk &&
+            tonight.assessment.level !== "INSUFFICIENT_DATA" ? (
+            <section className="card" aria-label="Cold-night modules">
+              <p className="lead">
+                No cold risk tonight — no frost, livestock, or heater actions are needed.
+              </p>
+            </section>
+          ) : null}
           <CallPlayer
-            key={selectedScenario ?? "live"}
+            key={`${selectedScenario ?? "live"}:${selectedKind}`}
             householdId={profile.household_id}
             scenario={selectedScenario}
+            kind={selectedKind}
           />
         </>
       )}

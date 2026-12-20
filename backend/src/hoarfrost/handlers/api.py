@@ -60,6 +60,7 @@ from hoarfrost.domain.households import (
     parse_household_id,
 )
 from hoarfrost.domain.models import Assessment, RiskLevel
+from hoarfrost.domain.modules import ModuleInput, ModuleResult, evaluate_modules, min_window_t2m_c
 from hoarfrost.domain.risk import RULES_VERSION, assess_night
 from hoarfrost.domain.timeutil import IST, night_anchor_date, night_window
 from hoarfrost.ports.clock import Clock
@@ -247,6 +248,7 @@ class TonightResponse(BaseModel):
     action_statuses: dict[str, str] = {}
     action_summary: ActionSummary = ActionSummary(total=0, done=0, skipped=0, pending=0)
     scenario: ScenarioInfo | None = None
+    modules: list[ModuleResult] = []
 
 
 def _request_id() -> str:
@@ -473,6 +475,16 @@ def get_tonight(household_id: str) -> Response[dict[str, Any]]:
         return _error_response(400, "invalid_input", "Malformed household id.")
 
     raw_scenario = app.current_event.get_query_string_value(name="scenario")
+    raw_kind = app.current_event.get_query_string_value(name="kind")
+    call_kind: Literal["4pm", "8pm"] = "4pm"
+    if raw_kind is not None:
+        cleaned_kind = raw_kind.strip()
+        if cleaned_kind == "8pm":
+            call_kind = "8pm"
+        elif cleaned_kind == "4pm":
+            call_kind = "4pm"
+        else:
+            return _error_response(400, "invalid_input", "Query param 'kind' must be 4pm or 8pm.")
     now = _CLOCK.now()
     store = _get_store()
     profile = store.get_household(hh_id, now=now)
@@ -530,14 +542,27 @@ def get_tonight(household_id: str) -> Response[dict[str, Any]]:
     script = render_call(
         assessment,
         HouseholdContext(first_name=profile.first_name, crops=profile.crops),
-        "4pm",
+        call_kind,
         catalog=catalog,
     )
+    active_modules = evaluate_modules(
+        ModuleInput(
+            assessment=assessment,
+            crops=profile.crops,
+            animals=profile.animals,
+            heater_type=profile.heater_type,
+            kind=call_kind,
+            config=config,
+            min_t2m_c=min_window_t2m_c(assessment.inputs),
+        ),
+        catalog,
+    )
+    all_module_actions = [action for mod in active_modules for action in mod.actions]
     stored_actions = store.list_actions(hh_id, store_anchor, now=now)
     status_by_id = {
         str(a.get("action_id")): str(a.get("status", "pending")) for a in stored_actions
     }
-    advice_actions = [a.model_copy(update={}) for a in script.actions]
+    advice_actions = [a.model_copy(update={}) for a in all_module_actions]
     id_prefix = f"replay_{scenario_info.id}_" if scenario_info is not None else ""
     merged_for_summary = [
         {
@@ -574,6 +599,7 @@ def get_tonight(household_id: str) -> Response[dict[str, Any]]:
         },
         action_summary=summarize_actions(merged_for_summary),
         scenario=scenario_info,
+        modules=list(active_modules),
     )
     store.put_assessment(
         hh_id,
@@ -636,6 +662,7 @@ def _build_call_response(
         "audio_status": audio_status,
         "data_source": record["data_source"],
         "scenario": record.get("scenario"),
+        "modules": record.get("modules", []),
         "simulated": True,
         "generated_at": record["generated_at"],
     }
@@ -733,6 +760,18 @@ def run_call(household_id: str) -> Response[dict[str, Any]]:
         req.kind,
         catalog=catalog,
     )
+    active_modules = evaluate_modules(
+        ModuleInput(
+            assessment=assessment,
+            crops=profile.crops,
+            animals=profile.animals,
+            heater_type=profile.heater_type,
+            kind=req.kind,
+            config=config,
+            min_t2m_c=min_window_t2m_c(assessment.inputs),
+        ),
+        catalog,
+    )
 
     audio_key: str | None = None
     try:
@@ -761,12 +800,33 @@ def run_call(household_id: str) -> Response[dict[str, Any]]:
     actions_payload = [
         {
             "action_id": f"{id_prefix}{action.id}",
+            "module": mod.name,
             "rank": action.rank,
             "text_hi": action.text_hi,
             "text_en": action.text_en,
             "status": "pending",
         }
-        for action in script.actions
+        for mod in active_modules
+        for action in mod.actions
+    ]
+    modules_payload = [
+        {
+            "name": mod.name,
+            "level": str(mod.level),
+            "trigger_c": mod.trigger_c,
+            "reason": mod.reason,
+            "actions": [
+                {
+                    "action_id": f"{id_prefix}{action.id}",
+                    "rank": action.rank,
+                    "text_hi": action.text_hi,
+                    "text_en": action.text_en,
+                    "status": "pending",
+                }
+                for action in mod.actions
+            ],
+        }
+        for mod in active_modules
     ]
     call_id = f"{eval_anchor.isoformat()}-{call_kind_key}-{hash_household_ref(hh_id)}"
     record: dict[str, Any] = {
@@ -775,6 +835,7 @@ def run_call(household_id: str) -> Response[dict[str, Any]]:
         "text_hi": script.text_hi,
         "text_en": script.text_en,
         "actions": actions_payload,
+        "modules": modules_payload,
         "audio_key": audio_key,
         "data_source": data_source,
         "scenario": scenario_info.model_dump() if scenario_info is not None else None,

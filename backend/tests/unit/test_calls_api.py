@@ -138,7 +138,7 @@ def test_call_run_stores_key_regenerates_url_creates_actions_and_is_idempotent()
     assert b1["audio_url"]
     assert any("\u0900" <= ch <= "\u097f" for ch in b1["text_hi"])
     assert b1["text_en"]
-    assert len(b1["actions"]) == 2
+    assert len(b1["actions"]) == 5  # 2 frost + 3 livestock for Ramesh at 4pm (L10)
     assert synth.calls == 1
 
     # Stored item holds audio_key only, NEVER audio_url (RULES.md S-5, E21)

@@ -137,7 +137,9 @@ def test_confirm_done_repeat_conflict_unknown_and_cross_household() -> None:
     b1 = json.loads(r1["body"])
     assert b1["status"] == "done"
     assert b1["changed"] is True
-    assert b1["summary"] == {"total": 2, "done": 1, "skipped": 0, "pending": 1}
+    total = len(action_ids)
+    assert total == 5
+    assert b1["summary"] == {"total": total, "done": 1, "skipped": 0, "pending": total - 1}
 
     # Repeat same status -> 200 no-op
     r2 = api.handler(
@@ -178,10 +180,10 @@ def test_confirm_done_repeat_conflict_unknown_and_cross_household() -> None:
     )
     assert r_skip["statusCode"] == 200
     assert json.loads(r_skip["body"])["summary"] == {
-        "total": 2,
+        "total": total,
         "done": 1,
         "skipped": 1,
-        "pending": 0,
+        "pending": total - 2,
     }
 
     tonight = json.loads(
@@ -189,7 +191,12 @@ def test_confirm_done_repeat_conflict_unknown_and_cross_household() -> None:
     )
     assert tonight["action_statuses"][act0] == "done"
     assert tonight["action_statuses"][act1] == "skipped"
-    assert tonight["action_summary"] == {"total": 2, "done": 1, "skipped": 1, "pending": 0}
+    assert tonight["action_summary"] == {
+        "total": total,
+        "done": 1,
+        "skipped": 1,
+        "pending": total - 2,
+    }
 
     call_again = json.loads(
         api.handler(
@@ -197,7 +204,12 @@ def test_confirm_done_repeat_conflict_unknown_and_cross_household() -> None:
             _DummyContext(),  # type: ignore[arg-type]
         )["body"]
     )
-    assert call_again["action_summary"] == {"total": 2, "done": 1, "skipped": 1, "pending": 0}
+    assert call_again["action_summary"] == {
+        "total": total,
+        "done": 1,
+        "skipped": 1,
+        "pending": total - 2,
+    }
 
 
 def test_concurrent_confirms_return_consistent_result() -> None:

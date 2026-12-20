@@ -14,8 +14,8 @@ Source: `PROMPT.md` section 6. Every E-ID must have a test in its owning layer (
 | E6 | Cache older than 12 hours is never used; cached data is labelled `cache`. DynamoDB TTL deletion lags, so reads must check expiry themselves. | L4, L5 | `test_caching_weather.py`, `test_dynamo_store.py`, `test_households_api.py` |
 | E7 | Replay fixture missing or invalid; replay never mixes with live. | L4, L9 | `test_replay.py`, `test_scenarios_api.py`, smoke `S8` |
 | E8 | Coordinates outside the supported area (India bounding box 6–38 N, 68–98 E) are rejected; sea points rejected only if the provider returns no data. | L4, L5 | `test_households_api.py` |
-| E9 | Warm nights: a warm location gets LOW and a calm "no cold risk tonight" message, with no alarmism and no livestock or heater advice. | L2, L10 | `backend/tests/unit/test_risk.py` (L2 flag) |
-| E10 | Multi-crop households: the most sensitive crop decides the level; per-crop lines are shown; no crops means no frost module but livestock and heater still work. | L2, L10 | `backend/tests/unit/test_risk.py` (L2) |
+| E9 | Warm nights: a warm location gets LOW and a calm "no cold risk tonight" message, with no alarmism and no livestock or heater advice. | L2, L10 | `test_risk.py`, `test_modules.py`, smoke `S9` |
+| E10 | Multi-crop households: the most sensitive crop decides the level; per-crop lines are shown; no crops means no frost module but livestock and heater still work. | L2, L10 | `test_risk.py`, `test_modules.py` |
 | E11 | Boundary equality and rounding: compare unrounded values; round only for display; negative and decimal temperatures are spoken correctly in Hindi (no minus sign in spoken text). | L2, L3 | `backend/tests/unit/test_risk.py`, `test_numbers_hi.py` |
 | E12 | Field position adjustment (`low_lying` makes the estimate colder by a bounded config amount) is bounded and tested. | L2 | `backend/tests/unit/test_risk.py`, `test_config.py` |
 

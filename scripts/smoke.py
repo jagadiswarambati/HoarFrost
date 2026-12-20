@@ -401,6 +401,77 @@ def step_s8_scenarios_and_replay(api_url: str | None) -> str:
     )
 
 
+@register("S9", "module registry: Ramesh 8pm, wheat-only, warm location", requires_live=True)
+def step_s9_modules(api_url: str | None) -> str:
+    assert api_url is not None
+    base = api_url.rstrip("/")
+
+    # 1. Ramesh in replay with kind 8pm -> frost, livestock, heater
+    ramesh_hh = _STATE.get("household_id")
+    if not ramesh_hh:
+        st, _, created = _http_request(
+            f"{base}/households", method="POST", body=json.dumps(DEMO_PROFILE)
+        )
+        if st != 201:
+            raise AssertionError(f"S9 helper Ramesh create failed: {st} {created}")
+        ramesh_hh = str(created["household_id"])
+        _STATE["household_id"] = ramesh_hh
+
+    st_r, _, r_body = _http_request(
+        f"{base}/tonight/{ramesh_hh}?scenario=sample_cold&kind=8pm", method="GET"
+    )
+    if st_r != 200:
+        raise AssertionError(f"S9 Ramesh 8pm replay failed: {st_r} {r_body}")
+    r_mods = [str(m["name"]) for m in (r_body.get("modules") or [])]
+    if r_mods != ["frost", "livestock", "heater"]:
+        raise AssertionError(f"S9 expected frost/livestock/heater, got {r_mods}")
+
+    # 2. Wheat-only household without animals or heater -> only frost
+    wheat_profile = {
+        **DEMO_PROFILE,
+        "crops": ["moderate"],
+        "animals": [],
+        "heater_type": "none",
+    }
+    st_wc, _, wc_body = _http_request(
+        f"{base}/households", method="POST", body=json.dumps(wheat_profile)
+    )
+    if st_wc != 201:
+        raise AssertionError(f"S9 wheat create failed: {st_wc} {wc_body}")
+    wheat_hh = str(wc_body["household_id"])
+
+    st_wt, _, wt_body = _http_request(
+        f"{base}/tonight/{wheat_hh}?scenario=sample_cold&kind=8pm", method="GET"
+    )
+    if st_wt != 200:
+        raise AssertionError(f"S9 wheat tonight failed: {st_wt} {wt_body}")
+    w_mods = [str(m["name"]) for m in (wt_body.get("modules") or [])]
+    if w_mods != ["frost"]:
+        raise AssertionError(f"S9 expected wheat-only ['frost'], got {w_mods}")
+
+    # 3. Warm-location household (Kochi, KL) -> no cold risk and no modules
+    warm_profile = {**DEMO_PROFILE, "lat": 9.93, "lon": 76.26}
+    st_mc, _, mc_body = _http_request(
+        f"{base}/households", method="POST", body=json.dumps(warm_profile)
+    )
+    if st_mc != 201:
+        raise AssertionError(f"S9 warm create failed: {st_mc} {mc_body}")
+    warm_hh = str(mc_body["household_id"])
+
+    st_mt, _, mt_body = _http_request(f"{base}/tonight/{warm_hh}", method="GET")
+    if st_mt != 200:
+        raise AssertionError(f"S9 warm tonight failed: {st_mt} {mt_body}")
+    warm_cold_risk = (mt_body.get("assessment") or {}).get("cold_risk")
+    warm_mods = [str(m["name"]) for m in (mt_body.get("modules") or [])]
+    if warm_cold_risk is not False or warm_mods:
+        raise AssertionError(
+            f"S9 warm location expected cold_risk=False and no modules, "
+            f"got cold_risk={warm_cold_risk!r} modules={warm_mods}"
+        )
+
+    return f"ramesh={r_mods} wheat={w_mods} warm=0_modules"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the Hoarfrost smoke ladder.")
     parser.add_argument("--api", default=None, help="Base URL of the deployed HTTP API")

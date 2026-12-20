@@ -48,7 +48,37 @@ test("judge path with mocked API passes axe on / and /tonight/", async ({ page }
   });
 
   await page.route(`**/tonight/${HH_ID}*`, async (route) => {
-    const isReplay = route.request().url().includes("scenario=sample_cold");
+    const reqUrl = route.request().url();
+    const isReplay = reqUrl.includes("scenario=sample_cold");
+    const is8pm = reqUrl.includes("kind=8pm");
+    const frostMod = {
+      name: "frost",
+      level: "HIGH",
+      trigger_c: 1.0,
+      reason: "Estimated ground temperature vs crop threshold.",
+      actions: [],
+    };
+    const modules = isReplay
+      ? is8pm
+        ? [
+            frostMod,
+            {
+              name: "livestock",
+              level: "HIGH",
+              trigger_c: 7.0,
+              reason: "Minimum 2 m temperature at or below calf trigger.",
+              actions: [],
+            },
+            {
+              name: "heater",
+              level: "HIGH",
+              trigger_c: 10.0,
+              reason: "Solid-fuel heater at or below reminder trigger.",
+              actions: [],
+            },
+          ]
+        : [frostMod]
+      : [frostMod];
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -57,6 +87,7 @@ test("judge path with mocked API passes axe on / and /tonight/", async ({ page }
         anchor_date: "2026-12-20",
         data_source: isReplay ? "replay" : "live",
         scenario: isReplay ? scenarioFixture : null,
+        modules,
         generated_at: "2026-12-20T16:00:00+05:30",
         model_version: "1.0.0",
         params_version: "0.1.0-heuristic",
@@ -161,7 +192,7 @@ test("judge path with mocked API passes axe on / and /tonight/", async ({ page }
 
   await page.getByRole("button", { name: "Try the demo" }).click();
   await page.waitForURL(`**/tonight/?hh=${HH_ID}`);
-  await expect(page.getByText("High frost risk")).toBeVisible();
+  await expect(page.getByText("High frost risk").first()).toBeVisible();
 
   await page.getByRole("button", { name: "Play evening voice alert" }).click();
   await expect(page.getByText("रमेश, शाम को हल्की सिंचाई करें।")).toBeVisible();
@@ -183,6 +214,10 @@ test("judge path with mocked API passes axe on / and /tonight/", async ({ page }
     "Replay of a recorded night: Test Cold Site (synthetic), 2026-12-20. Not live data.";
   await expect(page.getByRole("status").first()).toContainText(expectedBanner);
   await expect(page).toHaveTitle(/Replay: Test Cold Site \(synthetic\), 2026-12-20/);
+  await page.getByLabel("Call time", { exact: true }).selectOption("8pm");
+  await expect(page.getByRole("heading", { name: "Frost protection" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Livestock cold care" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Heater safety (8 PM)" })).toBeVisible();
   await page.getByRole("button", { name: "Play evening voice alert" }).click();
   await expect(page.getByRole("status")).toHaveCount(2);
 

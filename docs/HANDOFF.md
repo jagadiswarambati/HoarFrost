@@ -162,4 +162,17 @@
 - **Note on H3:** The bundled `replay_sample_cold.json` fixture is honestly labelled synthetic test data (`source_url: "synthetic://unit-test-fixture"`). A real Open-Meteo archive cold-night fixture can be added via `scripts/fetch_replay.py` before recording the demo video.
 - **Live verification (`ap-south-1`):** `S0`–`S8` ALL PASS (`S8: scenarios=1 replay=sample_cold/HIGH unknown=404 live=cache`).
 
+### L10 — Livestock and heater modules via registry (2026-12-20)
+
+- **Role:** AWS Serverless Developer extending a rules engine through configuration (Reliability & Operational Excellence).
+- **What now exists:**
+  - `backend/src/hoarfrost/domain/modules.py`: `ModuleRegistry` (`name -> ModuleRule`), `ModuleInput`, `ModuleResult`, `min_window_t2m_c()`, plus `frost_rule`, `livestock_rule` (calf + `min_t2m <= calf_trigger_c`), and `heater_rule` (`kind == "8pm"` + `charcoal`/`coal`/`wood` + `min_t2m <= heater_trigger_c`). Warm nights (`cold_risk=False`) and `INSUFFICIENT_DATA` silence all modules (`E9`).
+  - `backend/src/hoarfrost/domain/households.py`: added `HeaterType.COAL = "coal"`.
+  - `backend/config/advice.json` (`v1.1.0`, `reviewed_by: null`): added cited Hindi & English actions for `livestock` (NDMA Cold Wave guidance) and `heater` (AIIMS Delhi CO retrospective `PMC5848400`), calm tone, zero medical claims, zero banned terms.
+  - `backend/src/hoarfrost/handlers/api.py`: `GET /tonight/{id}` accepts optional `kind` (`4pm`|`8pm`, default `4pm`, invalid → `400`); both `GET /tonight/{id}` and `POST /calls/{id}/run` evaluate the registry and include `modules[]` (plus module-sourced actions for `CALL`/`ACTION` items).
+  - `web/src/components/ModuleCard.tsx`, `RiskBadge.tsx` (optional `label` prop so non-frost modules show `"Action needed"` instead of `"High frost risk"`), `TonightClient.tsx` (`Call time` selector + one `<ModuleCard />` per active module sharing the single numbers table, or calm `"No cold risk tonight"` card), `CallPlayer.tsx` (`kind` prop).
+  - Tests: `backend/tests/unit/test_modules.py` (activation table, dummy-module extensibility, banned-terms + source check, `INSUFFICIENT_DATA`), `test_scenarios_api.py` (`kind=8pm` replay + invalid `kind` `400`), updated `test_actions_api.py` / `test_calls_api.py` (5 actions for Ramesh at 4 PM), `ModuleCard.test.tsx`, updated `web/e2e/main.spec.ts` (8 PM replay + axe + 320px).
+- **Live verification (`ap-south-1`):** `S0`–`S9` ALL PASS (`S7: summary=1/5 done`, `S9: ramesh=['frost', 'livestock', 'heater'] wheat=['frost'] warm=0_modules`).
+
+
 

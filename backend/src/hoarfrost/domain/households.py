@@ -41,6 +41,7 @@ class HeaterType(StrEnum):
 
     NONE = "none"
     CHARCOAL = "charcoal"
+    COAL = "coal"
     WOOD = "wood"
     ELECTRIC = "electric"
     GAS = "gas"

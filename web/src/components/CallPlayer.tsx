@@ -8,9 +8,10 @@ import { ReplayBanner } from "./ReplayBanner";
 interface CallPlayerProps {
   householdId: string;
   scenario?: string | null;
+  kind?: "4pm" | "8pm";
 }
 
-export function CallPlayer({ householdId, scenario = null }: CallPlayerProps) {
+export function CallPlayer({ householdId, scenario = null, kind = "4pm" }: CallPlayerProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [callData, setCallData] = useState<CallRunResponse | null>(null);
@@ -25,7 +26,7 @@ export function CallPlayer({ householdId, scenario = null }: CallPlayerProps) {
     setPlaybackWarning(null);
     setStatusMessage("Preparing simulated evening voice alert.");
     try {
-      const result = await runEveningCall(householdId, "4pm", scenario);
+      const result = await runEveningCall(householdId, kind, scenario);
       setCallData(result);
       setStatusMessage(
         result.audio_status === "ready"
@@ -92,7 +93,7 @@ export function CallPlayer({ householdId, scenario = null }: CallPlayerProps) {
       {callData && (
         <div className="transcript-block">
           <h3 ref={resultHeadingRef} tabIndex={-1} className="section-heading">
-            Simulated 4 PM call
+            Simulated {kind === "8pm" ? "8 PM" : "4 PM"} call
           </h3>
 
           {callData.data_source === "replay" && callData.scenario && (

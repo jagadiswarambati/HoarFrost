@@ -11,12 +11,17 @@ const CONFIG: Record<RiskLevel, { label: string; className: string; symbol: stri
   },
 };
 
-export function RiskBadge({ level }: { level: RiskLevel }) {
+interface RiskBadgeProps {
+  level: RiskLevel;
+  label?: string;
+}
+
+export function RiskBadge({ level, label }: RiskBadgeProps) {
   const cfg = CONFIG[level];
   return (
     <span className={cfg.className}>
       <span aria-hidden="true">{cfg.symbol}</span>
-      <span>{cfg.label}</span>
+      <span>{label ?? cfg.label}</span>
     </span>
   );
 }
