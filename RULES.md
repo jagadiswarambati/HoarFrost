@@ -5,7 +5,7 @@
 > **Keywords:** MUST = the layer is not done without it. SHOULD = do it unless an ADR says why not. NEVER = forbidden.
 > **Every rule has an ID and a "Verified by" column.** A rule with no check is a wish. `scripts/verify_rules.py` (created in L0, extended per layer) runs the automatic checks; the rest are checked by hand in L11 and recorded in `docs/well-architected.md`.
 
-The project has four root documents: `README.md` (judge-facing), `PROMPT.md` (layered build prompts), `RULES.md` (this file), `ARCHITECTURE.md` (diagrams and decisions). **Changing structure, a route, a table key or a service means updating `ARCHITECTURE.md` in the same commit (RULE A-4).**
+The project has five root documents: `README.md` (judge-facing), `PROMPT.md` (layered build prompts), `RULES.md` (this file), `ARCHITECTURE.md` (diagrams and decisions), `DEPLOY.md` (every deployment command and the deploy checkpoints). **Changing structure, a route, a table key or a service means updating `ARCHITECTURE.md` in the same commit (RULE A-4).**
 
 ---
 
@@ -85,8 +85,9 @@ Evidence for every row is recorded (file and what to look at, status met, partly
 
 | ID | Rule | Verified by |
 | --- | --- | --- |
-| O-1 | All infrastructure is code in `template.yaml` (AWS SAM). Manual steps are only the Amplify GitHub connection, Bedrock model access and Builder Center tasks, listed in `docs/runbook.md`. | Runbook; stack deploys from clean clone |
-| O-2 | `sam build && sam deploy` works from a fresh clone via `make deploy`. | Cold-clone test in L11 |
+| O-1 | All infrastructure is code in `template.yaml` (AWS SAM); the Amplify app is created by `scripts/deploy.sh init`. The only console steps are creating the IAM deploy user, the Anthropic first-time-use form if W6 uses an Anthropic model, and Builder Center tasks, all listed in `docs/runbook.md`. | Runbook; stack deploys from clean clone |
+| O-2 | `./scripts/deploy.sh all` works from a fresh clone and a fresh stack name (`make deploy` calls it). | Cold-clone test in L11 (DEPLOY.md section 13) |
+| O-7 | **Deploy from the terminal only, at the checkpoints in `DEPLOY.md` section 5.** No `sam deploy --guided`, no GitHub-to-Amplify connection, no hand-made resources. `AllowedOrigin` is the real Amplify URL, never `*`. CI checks code but never deploys. `.deploy.env`, keys and `site.zip` are git-ignored. | `verify_rules.py` checks `.gitignore` and that `scripts/deploy.sh` exists; `./scripts/deploy.sh verify` after every deploy |
 | O-3 | Structured JSON logs with AWS Lambda Powertools Logger; every line has `request_id`; household references are hashed. Log retention 14 days. | Log sample in L11 |
 | O-4 | Powertools Metrics: `AssessmentsRun`, `CallsGenerated`, `ActionsConfirmed`, `FallbackUsed{reason}`, `UpstreamError{service}`. Tracing active (X-Ray). | Console check; unit test on emitter |
 | O-5 | Alarms (Lambda errors, API 5xx, p95 latency, DLQ depth if W5, budget) and a CloudWatch dashboard, defined in `template.yaml`. | `sam validate`; console |
@@ -106,7 +107,7 @@ Evidence for every row is recorded (file and what to look at, status met, partly
 | S-8 | **Data minimisation:** store first name, language, coarse location (rounded to 2 decimals), crops, animals. NEVER store phone numbers, exact addresses, or recordings after processing (delete uploads and transcripts after use; S3 lifecycle is the 1-day backstop). | Store schema test; lifecycle in template |
 | S-9 | Household ids are random UUID4 capability tokens (no login). This is a **documented residual risk** in `docs/threat-model.md` with mitigations. Households expire after 14 days. Daily caps per household: 50 calls and 30 questions. | Threat model; cap tests |
 | S-10 | `pip-audit` and `npm audit --omit=dev` show no high or critical issues at submission. | Preflight |
-| S-11 | Web security headers in `amplify.yml`: `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` (`microphone=(self)`), and a CSP. A Next.js static export needs inline bootstrap scripts, so the CSP starts in **Report-Only**; tighten with hashes or record an ADR for any remaining `unsafe-inline`. No `dangerouslySetInnerHTML`. | Header check with `curl -I`; ADR |
+| S-11 | Web security headers set on the Amplify app by `scripts/deploy.sh web` (manual deployments do not read `amplify.yml`): `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` (`microphone=(self)`), and a CSP. A Next.js static export needs inline bootstrap scripts, so the CSP starts in **Report-Only**; tighten with hashes or record an ADR for any remaining `unsafe-inline`. No `dangerouslySetInnerHTML`. | Header check with `curl -I`; ADR |
 | S-12 | LLM and untrusted-text rules are in section 9. | Section 9 checks |
 | S-13 | Polly receives plain text (`TextType=text`), never SSML built from user input. | Adapter test |
 
@@ -179,7 +180,7 @@ Evidence for every row is recorded (file and what to look at, status met, partly
 
 | ID | Rule | Verified by |
 | --- | --- | --- |
-| D-1 | The four root documents exist and agree: `README.md`, `PROMPT.md`, `RULES.md`, `ARCHITECTURE.md`. | `verify_rules.py` |
+| D-1 | The five root documents exist and agree: `README.md`, `PROMPT.md`, `RULES.md`, `ARCHITECTURE.md`, `DEPLOY.md`. | `verify_rules.py` |
 | D-2 | `ARCHITECTURE.md` diagrams are valid Mermaid (`mmdc` renders all of them) and are exported to `web/public/architecture/*.svg`. | `scripts/render_diagrams.sh` in preflight |
 | D-3 | README has no `TODO(L12)` at submission and every feature status matches the smoke ladder. | Preflight grep |
 | D-4 | `docs/` contains: contracts, openapi.json, requirements, edge-cases, HANDOFF, runbook, well-architected, threat-model, accessibility, demo-script, ADRs. | File check |
@@ -215,7 +216,7 @@ Evidence for every row is recorded (file and what to look at, status met, partly
 - [ ] Acceptance criteria in `PROMPT.md` for the layer are met.
 - [ ] `make check` passes (ruff, mypy, pytest with coverage gates, web lint, typecheck, tests, OpenAPI drift).
 - [ ] `python scripts/verify_rules.py` passes.
-- [ ] `sam validate --lint` passes; if infrastructure changed, `sam deploy` succeeded and the new endpoint was called with `curl`.
+- [ ] `sam validate --lint` passes; if the layer's **Deploy** line says so, `./scripts/deploy.sh backend` and/or `web` succeeded and `./scripts/deploy.sh verify` is green.
 - [ ] Tests cover failure paths, not only the happy path; each listed E-ID has a test.
 - [ ] The layer's pillar checklist was walked; exceptions are in an ADR.
 - [ ] No new secret, wildcard IAM, public bucket or unvalidated input.
@@ -252,5 +253,12 @@ NEVER: commit credentials, keys, `.env`, `.aws-sam/`, `node_modules/`; use `Acti
 | HTTP API maximum integration timeout is 30 s and not adjustable | [HTTP API quotas](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html) |
 | EventBridge Scheduler supports cron in a chosen time zone, retry policies and a dead-letter queue | [Schedule types](https://docs.aws.amazon.com/scheduler/latest/UserGuide/schedule-types.html) |
 | Powertools `APIGatewayHttpResolver` takes `enable_validation` and generates OpenAPI from type annotations | [Powertools OpenAPI](https://docs.aws.amazon.com/powertools/python/latest/core/event_handler/openapi/) |
+| Amplify manual deployments (no Git) work for static sites, via `create-deployment`, a zip upload and `start-deployment` | [Manual deploys](https://docs.aws.amazon.com/amplify/hosting/userguide/manual-deploys.md), [create-deployment](https://docs.aws.amazon.com/cli/latest/reference/amplify/create-deployment.html) |
+| Amplify custom headers can be set with `update-app --custom-headers` | [update-app](https://docs.aws.amazon.com/cli/latest/reference/amplify/update-app.html) |
+| Bedrock serverless models are auto-enabled; Anthropic models still need a first-time-use form | [Model access](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html) |
 
 Re-check any fact you rely on that is not in this table; NEVER invent AWS parameters, IAM actions, quotas or prices.
+
+## Frontend extension
+
+Frontend work after L10 and A1 follows `PROMPT_FRONTEND.md` (layers F0 to F10). Its rules FR-1 to FR-14 (photo credits, slideshow motion safety, opaque text containers, untrusted model output, no localhost probing before a click, optional login, bundle budgets) extend this file and are verified by `scripts/verify_rules.py` and the F10 audit. This file wins on any conflict.

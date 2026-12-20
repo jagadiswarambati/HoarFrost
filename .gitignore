@@ -1,6 +1,9 @@
 # AWS / SAM
 .aws-sam/
 samconfig.toml.bak
+.deploy.env
+.customHttp.yml
+site.zip
 
 # Secrets and local env
 .env

@@ -1,3 +1,4 @@
+
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
@@ -10,14 +11,17 @@ Parameters:
     Default: prod
     AllowedPattern: "^[a-z0-9-]+$"
     Description: API Gateway HTTP API stage name.
+
   AllowedOrigin:
     Type: String
-    Default: http://localhost:3000
-    Description: Primary web origin allowed by API Gateway and S3 CORS (e.g. Amplify URL).
+    Default: https://hoarfrost.amplify.app
+    Description: Primary web origin allowed by API Gateway and S3 CORS.
+
   BudgetEmail:
     Type: String
     AllowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
     Description: Email address notified when monthly actual spend exceeds 80% of BudgetLimitUsd.
+
   BudgetLimitUsd:
     Type: Number
     Default: 5
@@ -85,7 +89,7 @@ Resources:
                 Action:
                   - xray:PutTraceSegments
                   - xray:PutTelemetryRecords
-                Resource: "*" # X-Ray trace APIs require Resource "*" (no resource-level ARN scoping)
+                Resource: "*"
               - Sid: HoarfrostTableAccess
                 Effect: Allow
                 Action:
@@ -99,7 +103,7 @@ Resources:
                 Effect: Allow
                 Action:
                   - polly:SynthesizeSpeech
-                Resource: "*" # polly:SynthesizeSpeech does not support resource-level ARN scoping
+                Resource: "*"
               - Sid: AudioObjectReadWrite
                 Effect: Allow
                 Action:
@@ -288,9 +292,11 @@ Outputs:
   ApiUrl:
     Description: Base URL for the deployed HTTP API stage.
     Value: !Sub "https://${HoarfrostHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}"
+
   TableName:
     Description: Name of the single DynamoDB table.
     Value: !Ref HoarfrostTable
+
   BucketName:
     Description: Name of the private S3 bucket.
     Value: !Ref HoarfrostBucket
