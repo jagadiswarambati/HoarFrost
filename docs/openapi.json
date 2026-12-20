@@ -51,6 +51,57 @@
         "title": "ResponseValidationError",
         "type": "object"
       },
+      "ScenarioInfo": {
+        "description": "Public metadata for a replay weather fixture (H-3, E7).",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "night_date": {
+            "title": "Night Date",
+            "type": "string"
+          },
+          "place": {
+            "title": "Place",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "place",
+          "night_date",
+          "source_url"
+        ],
+        "title": "ScenarioInfo",
+        "type": "object"
+      },
+      "ScenariosResponse": {
+        "description": "Response payload for GET /scenarios.",
+        "properties": {
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/ScenarioInfo"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          }
+        },
+        "required": [
+          "scenarios"
+        ],
+        "title": "ScenariosResponse",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -276,6 +327,34 @@
           }
         },
         "summary": "GET /households/{household_id}"
+      }
+    },
+    "/scenarios": {
+      "get": {
+        "operationId": "list_scenarios_scenarios_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenariosResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "GET /scenarios"
       }
     },
     "/tonight/{household_id}": {

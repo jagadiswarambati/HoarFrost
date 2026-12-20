@@ -14,7 +14,15 @@ from hoarfrost.domain.errors import NotFound
 from hoarfrost.domain.timeutil import ensure_aware
 from hoarfrost.ports.weather import WeatherResult
 
-DEFAULT_FIXTURES_DIR = Path(__file__).resolve().parents[3] / "tests" / "fixtures"
+
+def _resolve_default_fixtures_dir() -> Path:
+    repo_fixtures = Path(__file__).resolve().parents[3] / "tests" / "fixtures"
+    if repo_fixtures.is_dir():
+        return repo_fixtures
+    return Path(__file__).resolve().parents[2] / "fixtures"
+
+
+DEFAULT_FIXTURES_DIR = _resolve_default_fixtures_dir()
 _SAFE_ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
 
 
@@ -52,6 +60,13 @@ def _load_fixture(scenario_id: str, fixtures_dir: Path) -> tuple[ReplayMetadata,
         return metadata, raw
     except (OSError, json.JSONDecodeError, ValidationError, ValueError) as exc:
         raise NotFound(f"Invalid replay fixture {scenario_id!r}: {exc}") from exc
+
+
+def load_replay_metadata(scenario_id: str, fixtures_dir: Path | None = None) -> ReplayMetadata:
+    """Load and validate metadata for one replay scenario; raises NotFound if missing/invalid."""
+    target = fixtures_dir if fixtures_dir is not None else DEFAULT_FIXTURES_DIR
+    metadata, _ = _load_fixture(scenario_id, target)
+    return metadata
 
 
 def list_replay_scenarios(fixtures_dir: Path | None = None) -> list[ReplayMetadata]:

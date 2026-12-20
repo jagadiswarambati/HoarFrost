@@ -3,8 +3,14 @@
 import { useRef, useState } from "react";
 import { ApiError, runEveningCall, type CallRunResponse } from "@/lib/api";
 import { ActionChecklist } from "./ActionChecklist";
+import { ReplayBanner } from "./ReplayBanner";
 
-export function CallPlayer({ householdId }: { householdId: string }) {
+interface CallPlayerProps {
+  householdId: string;
+  scenario?: string | null;
+}
+
+export function CallPlayer({ householdId, scenario = null }: CallPlayerProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [callData, setCallData] = useState<CallRunResponse | null>(null);
@@ -19,7 +25,7 @@ export function CallPlayer({ householdId }: { householdId: string }) {
     setPlaybackWarning(null);
     setStatusMessage("Preparing simulated evening voice alert.");
     try {
-      const result = await runEveningCall(householdId, "4pm");
+      const result = await runEveningCall(householdId, "4pm", scenario);
       setCallData(result);
       setStatusMessage(
         result.audio_status === "ready"
@@ -88,6 +94,10 @@ export function CallPlayer({ householdId }: { householdId: string }) {
           <h3 ref={resultHeadingRef} tabIndex={-1} className="section-heading">
             Simulated 4 PM call
           </h3>
+
+          {callData.data_source === "replay" && callData.scenario && (
+            <ReplayBanner scenario={callData.scenario} compact />
+          )}
 
           {callData.audio_status === "ready" && callData.audio_url ? (
             <audio

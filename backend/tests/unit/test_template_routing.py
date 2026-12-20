@@ -34,6 +34,10 @@ def test_http_api_default_route_omits_path_and_method() -> None:
     assert events["HealthGet"]["Properties"]["Path"] == "/health"
     assert events["HealthGet"]["Properties"]["Method"] == "GET"
 
+    assert "ScenariosGet" in events
+    assert events["ScenariosGet"]["Properties"]["Path"] == "/scenarios"
+    assert events["ScenariosGet"]["Properties"]["Method"] == "GET"
+
     assert "DefaultRoute" in events
     default_props = events["DefaultRoute"]["Properties"]
     assert "Path" not in default_props, "Path: /$default drops the catch-all route in API Gateway"

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -29,6 +30,12 @@ from hoarfrost.adapters.polly import (
     DEFAULT_VOICE_ID,
     PollySynthesizer,
 )
+from hoarfrost.adapters.replay import (
+    ReplayMetadata,
+    ReplayProvider,
+    list_replay_scenarios,
+    load_replay_metadata,
+)
 from hoarfrost.domain.actions import (
     ActionStatus,
     ActionSummary,
@@ -43,7 +50,7 @@ from hoarfrost.domain.advice import (
     render_call,
 )
 from hoarfrost.domain.config import load_thresholds
-from hoarfrost.domain.errors import UpstreamUnavailable
+from hoarfrost.domain.errors import NotFound, UpstreamUnavailable
 from hoarfrost.domain.households import (
     DAILY_CAPS,
     MAX_BODY_BYTES,
@@ -71,6 +78,7 @@ COUNTER_TTL = timedelta(days=2)
 
 ALLOWED_METHODS_BY_PATH: dict[str, frozenset[str]] = {
     "/health": frozenset({"GET"}),
+    "/scenarios": frozenset({"GET"}),
     "/households": frozenset({"POST"}),
     "/households/{id}": frozenset({"GET"}),
     "/tonight/{id}": frozenset({"GET"}),
@@ -88,6 +96,7 @@ _CLOCK: Clock = _SystemClock()
 _STORE: Store | None = None
 _WEATHER_LIVE: WeatherProvider | None = None
 _AUDIO_CACHE: AudioCache | None = None
+_FIXTURES_DIR: Path | None = None
 
 
 def configure_dependencies(
@@ -96,9 +105,10 @@ def configure_dependencies(
     weather_live: WeatherProvider | None = None,
     audio_cache: AudioCache | None = None,
     clock: Clock | None = None,
+    fixtures_dir: Path | None = None,
 ) -> None:
     """Inject dependencies for offline handler tests."""
-    global _STORE, _WEATHER_LIVE, _AUDIO_CACHE, _CLOCK
+    global _STORE, _WEATHER_LIVE, _AUDIO_CACHE, _CLOCK, _FIXTURES_DIR
     if store is not None:
         _STORE = store
     if weather_live is not None:
@@ -107,6 +117,8 @@ def configure_dependencies(
         _AUDIO_CACHE = audio_cache
     if clock is not None:
         _CLOCK = clock
+    if fixtures_dir is not None:
+        _FIXTURES_DIR = fixtures_dir
 
 
 def _get_store() -> Store:
@@ -152,6 +164,27 @@ class CallRunRequest(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     kind: Literal["4pm", "8pm"]
+    scenario: str | None = None
+
+
+class ScenarioInfo(BaseModel):
+    """Public metadata for a replay weather fixture (H-3, E7)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    label: str
+    place: str
+    night_date: str
+    source_url: str
+
+
+class ScenariosResponse(BaseModel):
+    """Response payload for GET /scenarios."""
+
+    model_config = ConfigDict(frozen=True)
+
+    scenarios: list[ScenarioInfo]
 
 
 class ActionConfirmRequest(BaseModel):
@@ -213,6 +246,7 @@ class TonightResponse(BaseModel):
     inputs: list[dict[str, Any]]
     action_statuses: dict[str, str] = {}
     action_summary: ActionSummary = ActionSummary(total=0, done=0, skipped=0, pending=0)
+    scenario: ScenarioInfo | None = None
 
 
 def _request_id() -> str:
@@ -334,11 +368,37 @@ def handle_unexpected_error(exc: Exception) -> Response[dict[str, Any]]:
     return _error_response(500, "internal", "An unexpected error occurred.")
 
 
+def _to_scenario_info(meta: ReplayMetadata) -> ScenarioInfo:
+    return ScenarioInfo(
+        id=meta.id,
+        label=meta.label,
+        place=meta.location,
+        night_date=meta.night_date.isoformat(),
+        source_url=meta.source_url,
+    )
+
+
+def _load_replay(raw_scenario: str, lat: float, lon: float) -> tuple[ReplayMetadata, WeatherResult]:
+    scenario_id = raw_scenario.strip()
+    if not scenario_id:
+        raise NotFound("Empty replay scenario id.")
+    meta = load_replay_metadata(scenario_id, _FIXTURES_DIR)
+    result = ReplayProvider(scenario_id, _FIXTURES_DIR).get_window(lat, lon, meta.night_date)
+    return meta, result
+
+
 @app.get("/health")
 def health() -> HealthResponse:
     """Return service liveness, version, and AWS region."""
     region = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "unknown"
     return HealthResponse(status="ok", version=__version__, region=region)
+
+
+@app.get("/scenarios")
+def list_scenarios() -> ScenariosResponse:
+    """List available replay weather fixtures (id, label, place, night_date)."""
+    scenarios = [_to_scenario_info(meta) for meta in list_replay_scenarios(_FIXTURES_DIR)]
+    return ScenariosResponse(scenarios=scenarios)
 
 
 @app.post("/households")
@@ -412,29 +472,48 @@ def get_tonight(household_id: str) -> Response[dict[str, Any]]:
     except ValueError:
         return _error_response(400, "invalid_input", "Malformed household id.")
 
+    raw_scenario = app.current_event.get_query_string_value(name="scenario")
     now = _CLOCK.now()
     store = _get_store()
     profile = store.get_household(hh_id, now=now)
     if profile is None:
         return _error_response(404, "not_found", "Household not found.")
 
-    anchor = night_anchor_date(now)
     config = load_thresholds()
     catalog = load_advice()
     warnings: list[str] = []
     weather_result: WeatherResult | None = None
+    scenario_info: ScenarioInfo | None = None
+    assess_kind = "tonight"
+    store_anchor = night_anchor_date(now)
 
-    provider = CachingProvider(
-        live=_get_weather_live(),
-        cache=StoreWeatherCache(store, _CLOCK),
-        clock=_CLOCK,
-    )
-    try:
-        weather_result = provider.get_window(profile.lat_rounded, profile.lon_rounded, anchor)
-        if weather_result.source == "cache":
-            warnings.append("Using cached forecast (less than 12 hours old).")
-    except UpstreamUnavailable:
-        warnings.append("Weather forecast unavailable and no valid cached forecast found.")
+    if raw_scenario is not None:
+        try:
+            meta, weather_result = _load_replay(
+                raw_scenario, profile.lat_rounded, profile.lon_rounded
+            )
+        except NotFound:
+            return _error_response(404, "not_found", "Replay scenario not found.")
+        anchor = meta.night_date
+        scenario_info = _to_scenario_info(meta)
+        assess_kind = f"replay-{meta.id}"
+        warnings.append(
+            f"Replay of a recorded night: {meta.location}, {meta.night_date.isoformat()}. "
+            "Not live data."
+        )
+    else:
+        anchor = store_anchor
+        provider = CachingProvider(
+            live=_get_weather_live(),
+            cache=StoreWeatherCache(store, _CLOCK),
+            clock=_CLOCK,
+        )
+        try:
+            weather_result = provider.get_window(profile.lat_rounded, profile.lon_rounded, anchor)
+            if weather_result.source == "cache":
+                warnings.append("Using cached forecast (less than 12 hours old).")
+        except UpstreamUnavailable:
+            warnings.append("Weather forecast unavailable and no valid cached forecast found.")
 
     points = weather_result.points if weather_result is not None else ()
     data_source = weather_result.source if weather_result is not None else "live"
@@ -454,13 +533,18 @@ def get_tonight(household_id: str) -> Response[dict[str, Any]]:
         "4pm",
         catalog=catalog,
     )
-    stored_actions = store.list_actions(hh_id, anchor, now=now)
+    stored_actions = store.list_actions(hh_id, store_anchor, now=now)
     status_by_id = {
         str(a.get("action_id")): str(a.get("status", "pending")) for a in stored_actions
     }
     advice_actions = [a.model_copy(update={}) for a in script.actions]
+    id_prefix = f"replay_{scenario_info.id}_" if scenario_info is not None else ""
     merged_for_summary = [
-        {"action_id": a.id, "status": status_by_id.get(a.id, "pending")} for a in advice_actions
+        {
+            "action_id": f"{id_prefix}{a.id}",
+            "status": status_by_id.get(f"{id_prefix}{a.id}", "pending"),
+        }
+        for a in advice_actions
     ]
     win_start, win_end = night_window(anchor)
     resp = TonightResponse(
@@ -484,25 +568,30 @@ def get_tonight(household_id: str) -> Response[dict[str, Any]]:
         ),
         warnings=warnings,
         inputs=[p.model_dump(mode="json") for p in assessment.inputs],
-        action_statuses={a.id: status_by_id.get(a.id, "pending") for a in advice_actions},
+        action_statuses={
+            f"{id_prefix}{a.id}": status_by_id.get(f"{id_prefix}{a.id}", "pending")
+            for a in advice_actions
+        },
         action_summary=summarize_actions(merged_for_summary),
+        scenario=scenario_info,
     )
     store.put_assessment(
         hh_id,
-        anchor,
-        "tonight",
+        store_anchor,
+        assess_kind,
         resp.model_dump(mode="json"),
         ttl=int((now + ASSESSMENT_TTL).timestamp()),
     )
-    logger.info(
-        "Tonight assessment generated",
-        extra={
-            "request_id": _request_id(),
-            "hh_ref": hash_household_ref(hh_id),
-            "data_source": data_source,
-            "level": str(assessment.level),
-        },
-    )
+    metrics.add_metric(name="AssessmentsRun", unit=MetricUnit.Count, value=1)
+    log_extra: dict[str, Any] = {
+        "request_id": _request_id(),
+        "hh_ref": hash_household_ref(hh_id),
+        "data_source": data_source,
+        "level": str(assessment.level),
+    }
+    if scenario_info is not None:
+        log_extra["scenario_id"] = scenario_info.id
+    logger.info("Tonight assessment generated", extra=log_extra)
     return _json_response(200, resp.model_dump(mode="json"))
 
 
@@ -546,6 +635,7 @@ def _build_call_response(
         "audio_url": audio_url,
         "audio_status": audio_status,
         "data_source": record["data_source"],
+        "scenario": record.get("scenario"),
         "simulated": True,
         "generated_at": record["generated_at"],
     }
@@ -576,11 +666,27 @@ def run_call(household_id: str) -> Response[dict[str, Any]]:
     if profile is None:
         return _error_response(404, "not_found", "Household not found.")
 
-    anchor = night_anchor_date(now)
+    store_anchor = night_anchor_date(now)
+    scenario_info: ScenarioInfo | None = None
+    replay_result: WeatherResult | None = None
+    eval_anchor = store_anchor
+    call_kind_key: str = req.kind
+
+    if req.scenario is not None:
+        try:
+            meta, replay_result = _load_replay(
+                req.scenario, profile.lat_rounded, profile.lon_rounded
+            )
+        except NotFound:
+            return _error_response(404, "not_found", "Replay scenario not found.")
+        scenario_info = _to_scenario_info(meta)
+        eval_anchor = meta.night_date
+        call_kind_key = f"{req.kind}-replay-{meta.id}"
+
     audio_cache = _get_audio_cache()
-    existing = store.get_call(hh_id, anchor, req.kind, now=now)
+    existing = store.get_call(hh_id, store_anchor, call_kind_key, now=now)
     if existing is not None:
-        stored_actions = store.list_actions(hh_id, anchor, now=now)
+        stored_actions = store.list_actions(hh_id, store_anchor, now=now)
         return _json_response(200, _build_call_response(existing, audio_cache, stored_actions))
 
     yyyymmdd = now.astimezone(IST).strftime("%Y%m%d")
@@ -598,22 +704,25 @@ def run_call(household_id: str) -> Response[dict[str, Any]]:
 
     config = load_thresholds()
     catalog = load_advice()
-    provider = CachingProvider(
-        live=_get_weather_live(),
-        cache=StoreWeatherCache(store, _CLOCK),
-        clock=_CLOCK,
-    )
-    weather_result: WeatherResult | None = None
-    try:
-        weather_result = provider.get_window(profile.lat_rounded, profile.lon_rounded, anchor)
-    except UpstreamUnavailable:
-        weather_result = None
+    weather_result: WeatherResult | None = replay_result
+    if scenario_info is None:
+        provider = CachingProvider(
+            live=_get_weather_live(),
+            cache=StoreWeatherCache(store, _CLOCK),
+            clock=_CLOCK,
+        )
+        try:
+            weather_result = provider.get_window(
+                profile.lat_rounded, profile.lon_rounded, store_anchor
+            )
+        except UpstreamUnavailable:
+            weather_result = None
 
     points = weather_result.points if weather_result is not None else ()
     data_source = weather_result.source if weather_result is not None else "live"
     assessment = assess_night(
         points,
-        anchor_date=anchor,
+        anchor_date=eval_anchor,
         crops=profile.crops,
         config=config,
         field_position=profile.field_position,
@@ -648,9 +757,10 @@ def run_call(household_id: str) -> Response[dict[str, Any]]:
         metrics.add_dimension(name="reason", value="polly")
         metrics.add_metric(name="FallbackUsed", unit=MetricUnit.Count, value=1)
 
+    id_prefix = f"replay_{scenario_info.id}_" if scenario_info is not None else ""
     actions_payload = [
         {
-            "action_id": action.id,
+            "action_id": f"{id_prefix}{action.id}",
             "rank": action.rank,
             "text_hi": action.text_hi,
             "text_en": action.text_en,
@@ -658,7 +768,7 @@ def run_call(household_id: str) -> Response[dict[str, Any]]:
         }
         for action in script.actions
     ]
-    call_id = f"{anchor.isoformat()}-{req.kind}-{hash_household_ref(hh_id)}"
+    call_id = f"{eval_anchor.isoformat()}-{call_kind_key}-{hash_household_ref(hh_id)}"
     record: dict[str, Any] = {
         "call_id": call_id,
         "kind": req.kind,
@@ -667,6 +777,7 @@ def run_call(household_id: str) -> Response[dict[str, Any]]:
         "actions": actions_payload,
         "audio_key": audio_key,
         "data_source": data_source,
+        "scenario": scenario_info.model_dump() if scenario_info is not None else None,
         "simulated": True,
         "generated_at": now.astimezone(IST).isoformat(),
     }
@@ -674,23 +785,23 @@ def run_call(household_id: str) -> Response[dict[str, Any]]:
     try:
         store.put_call(
             hh_id,
-            anchor,
-            req.kind,
+            store_anchor,
+            call_kind_key,
             record,
             ttl=int((now + CALL_TTL).timestamp()),
             if_not_exists=True,
         )
     except AlreadyExists:
-        winner = store.get_call(hh_id, anchor, req.kind, now=now)
+        winner = store.get_call(hh_id, store_anchor, call_kind_key, now=now)
         if winner is not None:
-            stored_actions = store.list_actions(hh_id, anchor, now=now)
+            stored_actions = store.list_actions(hh_id, store_anchor, now=now)
             return _json_response(200, _build_call_response(winner, audio_cache, stored_actions))
 
     for act in actions_payload:
         try:
             store.put_action(
                 hh_id,
-                anchor,
+                store_anchor,
                 str(act["action_id"]),
                 act,
                 ttl=int((now + ACTION_TTL).timestamp()),
@@ -699,18 +810,18 @@ def run_call(household_id: str) -> Response[dict[str, Any]]:
         except AlreadyExists:
             continue
 
-    stored_actions = store.list_actions(hh_id, anchor, now=now)
+    stored_actions = store.list_actions(hh_id, store_anchor, now=now)
     metrics.add_metric(name="CallsGenerated", unit=MetricUnit.Count, value=1)
-    logger.info(
-        "Call generated",
-        extra={
-            "request_id": _request_id(),
-            "hh_ref": hash_household_ref(hh_id),
-            "kind": req.kind,
-            "data_source": data_source,
-            "audio_ready": audio_key is not None,
-        },
-    )
+    call_log_extra: dict[str, Any] = {
+        "request_id": _request_id(),
+        "hh_ref": hash_household_ref(hh_id),
+        "kind": req.kind,
+        "data_source": data_source,
+        "audio_ready": audio_key is not None,
+    }
+    if scenario_info is not None:
+        call_log_extra["scenario_id"] = scenario_info.id
+    logger.info("Call generated", extra=call_log_extra)
     return _json_response(200, _build_call_response(record, audio_cache, stored_actions))
 
 

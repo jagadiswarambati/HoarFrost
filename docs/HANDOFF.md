@@ -147,3 +147,19 @@
   - Smoke `S7` uses Kufri/Shimla (`31.10, 77.26`) where live tonight is `HIGH` (confirmed via `scripts/pick_demo_location.py`: `MIN_T2M 1.9`, `T_GND 0.0`).
 - **Live verification (`ap-south-1`):** `S0`–`S7` ALL PASS (`S7: 200/200/409/404/404 summary=1/2 done`).
 
+### L9 — Live and replay modes (2026-12-20)
+
+- **Role:** AWS Site Reliability Engineer (data-source modes, observability; Reliability & Operational Excellence).
+- **What now exists:**
+  - `backend/src/hoarfrost/adapters/replay.py`: dual local/Lambda fixtures path resolution (`tests/fixtures` locally, `fixtures/` in SAM artifacts) + `load_replay_metadata()`.
+  - `backend/build_lambda.py`: bundles `backend/tests/fixtures/replay_*.json` into `<artifacts_dir>/fixtures/`.
+  - `backend/src/hoarfrost/handlers/api.py`: `GET /scenarios` (lists `id`, `label`, `place`, `night_date`, `source_url`), per-request `scenario` support on `GET /tonight/{id}` (`?scenario=<id>`) and `POST /calls/{id}/run` (`{"scenario": "<id>"}`). Unknown/empty/invalid scenario returns `404` and never falls back to live (`E7`). Replay assessments (`replay-{id}`), calls (`{kind}-replay-{id}`), and action IDs (`replay_{id}_{action_id}`) are isolated from live data. Emits `AssessmentsRun` metric and logs `data_source` + `scenario_id`.
+  - `template.yaml`: explicit `ScenariosGet` route (`GET /scenarios`).
+  - `web/src/components/ReplayBanner.tsx`: persistent `role="status"` banner with icon and dashed border (`"Replay of a recorded night: <place>, <date>. Not live data."`).
+  - `web/src/app/tonight/TonightClient.tsx` & `web/src/components/CallPlayer.tsx`: accessible data-mode `<select>` (`Live now` / recorded nights), top replay banner, repeated transcript banner, and `document.title` update when replay is active.
+  - Tests: `backend/tests/unit/test_scenarios_api.py`, `test_template_routing.py`, `Tonight.test.tsx`, `web/e2e/main.spec.ts` (replay flow + axe + 320px).
+  - `README.md`: demo flow updated (starts in Live mode at default cold demo location, switches to labelled replay for deterministic HIGH night).
+- **Note on H3:** The bundled `replay_sample_cold.json` fixture is honestly labelled synthetic test data (`source_url: "synthetic://unit-test-fixture"`). A real Open-Meteo archive cold-night fixture can be added via `scripts/fetch_replay.py` before recording the demo video.
+- **Live verification (`ap-south-1`):** `S0`–`S8` ALL PASS (`S8: scenarios=1 replay=sample_cold/HIGH unknown=404 live=cache`).
+
+

@@ -10,6 +10,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SRC_PKG = HERE / "src" / "hoarfrost"
 CONFIG_DIR = HERE / "config"
+FIXTURES_DIR = HERE / "tests" / "fixtures"
 REQUIREMENTS = HERE / "requirements.txt"
 
 
@@ -35,6 +36,16 @@ def main() -> int:
         shutil.rmtree(dest_cfg)
     if CONFIG_DIR.is_dir():
         shutil.copytree(CONFIG_DIR, dest_cfg)
+
+    dest_fixtures = artifacts_dir / "fixtures"
+    if dest_fixtures.exists():
+        shutil.rmtree(dest_fixtures)
+    if FIXTURES_DIR.is_dir():
+        replay_files = sorted(FIXTURES_DIR.glob("replay_*.json"))
+        if replay_files:
+            dest_fixtures.mkdir(parents=True, exist_ok=True)
+            for replay_file in replay_files:
+                shutil.copy2(replay_file, dest_fixtures / replay_file.name)
 
     cmd = [
         sys.executable,

@@ -293,6 +293,73 @@ a:hover {
   color: #701a75;
 }
 
+.replay-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  background: #fdf4ff;
+  border: 3px dashed #86198f;
+  color: #581c87;
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  margin: 0 0 1rem;
+  font-size: 0.975rem;
+}
+
+.replay-banner-compact {
+  border-width: 2px;
+  padding: 0.6rem 0.85rem;
+  margin: 0.5rem 0 0.75rem;
+  font-size: 0.9rem;
+}
+
+.replay-banner-icon {
+  font-size: 1.25rem;
+  line-height: 1.2;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.replay-banner-body {
+  min-width: 0;
+  word-break: break-word;
+}
+
+.replay-banner-note {
+  font-weight: 500;
+}
+
+.mode-selector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.85rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  margin: 0 0 1.25rem;
+}
+
+.mode-label {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+
+.mode-select {
+  min-height: 44px;
+  flex: 1 1 14rem;
+  max-width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--ink-muted);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.95rem;
+}
+
 .table-wrap {
   overflow-x: auto;
   margin-top: 0.75rem;

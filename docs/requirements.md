@@ -10,7 +10,7 @@ Source: `PROMPT.md` section 5. Each layer updates the `Test` and `Status` column
 | R4 | Household profile and assessment API with validation | L5 | `test_households_api.py`, `test_dynamo_store.py`, smoke `S2`-`S4` | Done (L5 live `S2`-`S4` green) |
 | R5 | Accessible web app usable by a stranger in 30 seconds | L7 | `web/src/app/page.test.tsx`, `Tonight.test.tsx`, `e2e/main.spec.ts` (axe) | Done (L7; Amplify deploy H2 pending) |
 | R6 | Closed loop: actions confirmed done or skipped | L8 | `test_actions.py`, `test_actions_api.py`, `ActionChecklist.test.tsx`, `e2e/main.spec.ts`, smoke `S7` | Done (L8 live `S7` green) |
-| R7 | Live and replay data modes, replay always labelled | L4, L9 | `backend/tests/unit/test_open_meteo.py`, `test_replay.py`, `test_caching_weather.py` | In progress (L4 adapters done; H3 real fixture pending) |
+| R7 | Live and replay data modes, replay always labelled | L4, L9 | `test_open_meteo.py`, `test_replay.py`, `test_caching_weather.py`, `test_scenarios_api.py`, `Tonight.test.tsx`, `e2e/main.spec.ts`, smoke `S8` | Done (L9 live `S8` green; H3 real archive fixture optional) |
 | R8 | Livestock and heater modules from the same engine | L10 | — | Not started (L10) |
 | R9 | Credibility: fitted parameters, backtest, sourced facts | W1, L12 | — | Not started (W1/L12) |
 | R10 | Group view for scale | W2 | — | Not started (W2) |

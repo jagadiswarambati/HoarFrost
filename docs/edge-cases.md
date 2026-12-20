@@ -12,7 +12,7 @@ Source: `PROMPT.md` section 6. Every E-ID must have a test in its owning layer (
 | E4 | Units and impossible values: wind must be m/s; reject wind over 60 m/s, temperature outside −60..60, cloud outside 0..100. | L2, L4 | `backend/tests/unit/test_risk.py`, `test_open_meteo.py` |
 | E5 | Weather API down, slow, 429, malformed, partial. | L4 | `backend/tests/unit/test_open_meteo.py` |
 | E6 | Cache older than 12 hours is never used; cached data is labelled `cache`. DynamoDB TTL deletion lags, so reads must check expiry themselves. | L4, L5 | `test_caching_weather.py`, `test_dynamo_store.py`, `test_households_api.py` |
-| E7 | Replay fixture missing or invalid; replay never mixes with live. | L4, L9 | `backend/tests/unit/test_replay.py` (L4 loader) |
+| E7 | Replay fixture missing or invalid; replay never mixes with live. | L4, L9 | `test_replay.py`, `test_scenarios_api.py`, smoke `S8` |
 | E8 | Coordinates outside the supported area (India bounding box 6–38 N, 68–98 E) are rejected; sea points rejected only if the provider returns no data. | L4, L5 | `test_households_api.py` |
 | E9 | Warm nights: a warm location gets LOW and a calm "no cold risk tonight" message, with no alarmism and no livestock or heater advice. | L2, L10 | `backend/tests/unit/test_risk.py` (L2 flag) |
 | E10 | Multi-crop households: the most sensitive crop decides the level; per-crop lines are shown; no crops means no frost module but livestock and heater still work. | L2, L10 | `backend/tests/unit/test_risk.py` (L2) |
@@ -60,7 +60,7 @@ Source: `PROMPT.md` section 6. Every E-ID must have a test in its owning layer (
 | E32 | Next.js static export: `useSearchParams` needs a Suspense boundary; build-time API base; API down gives a friendly error; Hindi font fails to load; display times as IST regardless of device timezone. | L7 | `web/src/app/page.test.tsx`, `Tonight.test.tsx`, `e2e/main.spec.ts` |
 | E33 | Judge path: a stranger opens the live URL in a private window, sees a one-click **Try the demo**, understands it in 30 seconds, and nothing depends on pre-seeded data (the page can create its own demo household). Two judges clicking at once cause no conflicts. | L7 | `web/src/app/page.test.tsx`, `e2e/main.spec.ts` |
 | E34 | Accessibility: colour-blind use, screen reader, 200 % zoom, reduced motion, focus management after dynamic updates, `lang` attributes. | L7, L11 | `web/src/components/Tonight.test.tsx`, `e2e/main.spec.ts` (axe + 320px) |
-| E35 | Honesty: replay banner, heuristic notice, "simulated call" label, and no claim without evidence. | L3, L7, L9 | `test_advice.py`, `page.test.tsx`, `Tonight.test.tsx` |
+| E35 | Honesty: replay banner, heuristic notice, "simulated call" label, and no claim without evidence. | L3, L7, L9 | `test_advice.py`, `test_scenarios_api.py`, `page.test.tsx`, `Tonight.test.tsx`, `e2e/main.spec.ts` |
 
 ## Architecture visibility
 

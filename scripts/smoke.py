@@ -343,6 +343,64 @@ def step_s7_action_confirm(api_url: str | None) -> str:
     return f"200/200/409/404/404 summary={b2['summary']['done']}/{b2['summary']['total']} done"
 
 
+@register("S8", "scenarios list, replay HIGH, unknown 404, live unaffected", requires_live=True)
+def step_s8_scenarios_and_replay(api_url: str | None) -> str:
+    assert api_url is not None
+    base = api_url.rstrip("/")
+
+    st_list, _, list_body = _http_request(f"{base}/scenarios", method="GET")
+    if st_list != 200:
+        raise AssertionError(f"S8 GET /scenarios failed: {st_list} {list_body}")
+    scenarios = list_body.get("scenarios") or []
+    if not scenarios:
+        raise AssertionError(f"S8 expected non-empty scenarios list, got {list_body}")
+    scenario_id = str(scenarios[0]["id"])
+
+    hh_id = _STATE.get("household_id")
+    if not hh_id:
+        st, _, created = _http_request(
+            f"{base}/households", method="POST", body=json.dumps(DEMO_PROFILE)
+        )
+        if st != 201:
+            raise AssertionError(f"S8 helper create failed: {st} {created}")
+        hh_id = str(created["household_id"])
+        _STATE["household_id"] = hh_id
+
+    # Replay mode returns data_source="replay" and level HIGH
+    st_rep, _, rep_body = _http_request(
+        f"{base}/tonight/{hh_id}?scenario={scenario_id}", method="GET"
+    )
+    if st_rep != 200:
+        raise AssertionError(f"S8 replay tonight failed: {st_rep} {rep_body}")
+    if rep_body.get("data_source") != "replay":
+        raise AssertionError(f"S8 expected data_source='replay', got {rep_body.get('data_source')}")
+    rep_level = (rep_body.get("assessment") or {}).get("level")
+    if rep_level != "HIGH":
+        raise AssertionError(f"S8 expected replay level='HIGH', got {rep_level!r}")
+    if (rep_body.get("scenario") or {}).get("id") != scenario_id:
+        raise AssertionError(f"S8 missing scenario metadata: {rep_body.get('scenario')}")
+
+    # Unknown scenario returns 404 with error model
+    st_404, _, body_404 = _http_request(
+        f"{base}/tonight/{hh_id}?scenario=no_such_scenario_l9", method="GET"
+    )
+    if st_404 != 404:
+        raise AssertionError(f"S8 unknown scenario expected 404, got {st_404}: {body_404}")
+    _assert_error_model(body_404, "S8:404")
+
+    # Live mode still works without leaking replay state
+    st_live, _, live_body = _http_request(f"{base}/tonight/{hh_id}", method="GET")
+    if st_live != 200 or live_body.get("data_source") not in {"live", "cache"}:
+        raise AssertionError(f"S8 live mode regressed: {st_live} {live_body}")
+    if live_body.get("scenario") is not None:
+        raise AssertionError(f"S8 replay leaked into live response: {live_body.get('scenario')}")
+
+    return (
+        f"scenarios={len(scenarios)} replay={scenario_id}/{rep_level} "
+        f"unknown=404 live={live_body['data_source']}"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the Hoarfrost smoke ladder.")
     parser.add_argument("--api", default=None, help="Base URL of the deployed HTTP API")

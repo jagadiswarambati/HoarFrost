@@ -90,6 +90,18 @@ export interface AdviceSummary {
   simulated: boolean;
 }
 
+export interface ScenarioInfo {
+  id: string;
+  label: string;
+  place: string;
+  night_date: string;
+  source_url: string;
+}
+
+export function formatReplayBanner(scenario: ScenarioInfo): string {
+  return `Replay of a recorded night: ${scenario.place}, ${scenario.night_date}. Not live data.`;
+}
+
 export interface TonightResponse {
   household_id: string;
   anchor_date: string;
@@ -102,6 +114,7 @@ export interface TonightResponse {
   assessment: Assessment;
   advice: AdviceSummary;
   warnings: string[];
+  scenario?: ScenarioInfo | null;
 }
 
 export interface ActionSummary {
@@ -137,6 +150,7 @@ export interface CallRunResponse {
   audio_url: string | null;
   audio_status: "ready" | "unavailable";
   data_source: DataSource;
+  scenario?: ScenarioInfo | null;
   simulated: boolean;
   generated_at: string;
 }
@@ -212,17 +226,27 @@ export async function getHousehold(householdId: string): Promise<HouseholdProfil
   return requestJson<HouseholdProfile>(`/households/${encodeURIComponent(householdId)}`);
 }
 
-export async function getTonight(householdId: string): Promise<TonightResponse> {
-  return requestJson<TonightResponse>(`/tonight/${encodeURIComponent(householdId)}`);
+export async function listScenarios(): Promise<{ scenarios: ScenarioInfo[] }> {
+  return requestJson<{ scenarios: ScenarioInfo[] }>("/scenarios");
+}
+
+export async function getTonight(
+  householdId: string,
+  scenario?: string | null
+): Promise<TonightResponse> {
+  const query = scenario ? `?scenario=${encodeURIComponent(scenario)}` : "";
+  return requestJson<TonightResponse>(`/tonight/${encodeURIComponent(householdId)}${query}`);
 }
 
 export async function runEveningCall(
   householdId: string,
-  kind: "4pm" | "8pm" = "4pm"
+  kind: "4pm" | "8pm" = "4pm",
+  scenario?: string | null
 ): Promise<CallRunResponse> {
+  const payload = scenario ? { kind, scenario } : { kind };
   return requestJson<CallRunResponse>(`/calls/${encodeURIComponent(householdId)}/run`, {
     method: "POST",
-    body: JSON.stringify({ kind }),
+    body: JSON.stringify(payload),
   });
 }
 

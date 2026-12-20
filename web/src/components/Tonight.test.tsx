@@ -2,8 +2,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CallPlayer } from "./CallPlayer";
 import { ProfileCard } from "./ProfileCard";
+import { ReplayBanner } from "./ReplayBanner";
 import { TonightPanel } from "./TonightPanel";
-import type { HouseholdProfile, TonightResponse } from "@/lib/api";
+import type { HouseholdProfile, ScenarioInfo, TonightResponse } from "@/lib/api";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -130,5 +131,61 @@ describe("CallPlayer", () => {
       expect(screen.getByRole("alert")).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("repeats the replay banner label at the top of the transcript when data_source is replay", async () => {
+    const scenario: ScenarioInfo = {
+      id: "sample_cold",
+      label: "Synthetic test fixture (not real historical weather)",
+      place: "Test Cold Site (synthetic)",
+      night_date: "2026-12-20",
+      source_url: "synthetic://unit-test-fixture",
+    };
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          call_id: "2026-12-20-4pm-replay-sample_cold-abc",
+          kind: "4pm",
+          text_hi: "रमेश, शाम को हल्की सिंचाई करें।",
+          text_en: "Ramesh, do light irrigation this evening.",
+          actions: [],
+          audio_url: null,
+          audio_status: "unavailable",
+          data_source: "replay",
+          scenario,
+          simulated: true,
+          generated_at: "2026-12-20T16:00:00+05:30",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    render(<CallPlayer householdId={sampleProfile.household_id} scenario="sample_cold" />);
+    fireEvent.click(screen.getByRole("button", { name: "Play evening voice alert" }));
+
+    const statusBanner = await screen.findByRole("status");
+    expect(statusBanner).toHaveTextContent(
+      "Replay of a recorded night: Test Cold Site (synthetic), 2026-12-20. Not live data."
+    );
+  });
+});
+
+describe("ReplayBanner", () => {
+  it("renders role=status with place, date, and non-live notice", () => {
+    render(
+      <ReplayBanner
+        scenario={{
+          id: "sample_cold",
+          label: "Synthetic test fixture (not real historical weather)",
+          place: "Test Cold Site (synthetic)",
+          night_date: "2026-12-20",
+          source_url: "synthetic://unit-test-fixture",
+        }}
+      />
+    );
+    const banner = screen.getByRole("status");
+    expect(banner).toHaveTextContent(
+      "Replay of a recorded night: Test Cold Site (synthetic), 2026-12-20. Not live data."
+    );
   });
 });

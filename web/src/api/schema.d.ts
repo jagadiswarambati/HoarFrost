@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/scenarios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /scenarios */
+        get: operations["list_scenarios_scenarios_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tonight/{household_id}": {
         parameters: {
             query?: never;
@@ -131,6 +148,30 @@ export interface components {
         ResponseValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * ScenarioInfo
+         * @description Public metadata for a replay weather fixture (H-3, E7).
+         */
+        ScenarioInfo: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Night Date */
+            night_date: string;
+            /** Place */
+            place: string;
+            /** Source Url */
+            source_url: string;
+        };
+        /**
+         * ScenariosResponse
+         * @description Response payload for GET /scenarios.
+         */
+        ScenariosResponse: {
+            /** Scenarios */
+            scenarios: components["schemas"]["ScenarioInfo"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -295,6 +336,35 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_scenarios_scenarios_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenariosResponse"];
                 };
             };
             /** @description Validation Error */

@@ -143,6 +143,12 @@ Resources:
             ApiId: !Ref HoarfrostHttpApi
             Path: /health
             Method: GET
+        ScenariosGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HoarfrostHttpApi
+            Path: /scenarios
+            Method: GET
         HouseholdsPost:
           Type: HttpApi
           Properties:

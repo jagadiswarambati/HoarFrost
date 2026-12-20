@@ -232,7 +232,7 @@ Hoarfrost was built brick by brick in core layers L0 to L10, optional wow layers
 - Hindi copy pending native-speaker review (TODO(L12): update).
 - The 4 PM "call" is delivered in the web app as audio; real telephony (for example Amazon Connect IVR for feature phones) is roadmap.
 - No login; capability-URL household ids.
-- Demo shows a recorded cold night through replay mode because the live forecast for the demo location will not show frost.
+- Demo flow starts in **Live mode** at the default cold demo location and switches to clearly labelled **replay mode** for a deterministic HIGH-risk night (the bundled `replay_sample_cold.json` fixture is labelled synthetic test data until a real historical Open-Meteo archive night is added via `scripts/fetch_replay.py`).
 - TODO(L12): list anything else that remains.
 
 ## Roadmap
@@ -253,5 +253,6 @@ Amazon Connect IVR for feature phones; more Indian languages; district-level adv
 
 MIT. See [`LICENSE`](LICENSE).
 
-#   H o a r F r o s t  
+#   H o a r F r o s t 
+ 
  

@@ -31,14 +31,32 @@ test("judge path with mocked API passes axe on / and /tonight/", async ({ page }
     });
   });
 
-  await page.route(`**/tonight/${HH_ID}`, async (route) => {
+  const scenarioFixture = {
+    id: "sample_cold",
+    label: "Synthetic test fixture (not real historical weather)",
+    place: "Test Cold Site (synthetic)",
+    night_date: "2026-12-20",
+    source_url: "synthetic://unit-test-fixture",
+  };
+
+  await page.route("**/scenarios", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ scenarios: [scenarioFixture] }),
+    });
+  });
+
+  await page.route(`**/tonight/${HH_ID}*`, async (route) => {
+    const isReplay = route.request().url().includes("scenario=sample_cold");
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
         household_id: HH_ID,
         anchor_date: "2026-12-20",
-        data_source: "live",
+        data_source: isReplay ? "replay" : "live",
+        scenario: isReplay ? scenarioFixture : null,
         generated_at: "2026-12-20T16:00:00+05:30",
         model_version: "1.0.0",
         params_version: "0.1.0-heuristic",
@@ -47,7 +65,7 @@ test("judge path with mocked API passes axe on / and /tonight/", async ({ page }
         assessment: {
           level: "HIGH",
           worst_hour: "2026-12-21T05:00:00+05:30",
-          t_ground_c: 0.2,
+          t_ground_c: isReplay ? -1.4 : 0.2,
           t_2m_c: 3.2,
           cloud_pct: 5,
           wind_ms: 0.5,
@@ -73,17 +91,23 @@ test("judge path with mocked API passes axe on / and /tonight/", async ({ page }
           hindi_reviewed: false,
           simulated: true,
         },
-        warnings: [],
+        warnings: isReplay
+          ? [
+              "Replay of a recorded night: Test Cold Site (synthetic), 2026-12-20. Not live data.",
+            ]
+          : [],
       }),
     });
   });
 
   await page.route(`**/calls/${HH_ID}/run`, async (route) => {
+    const reqBody = (route.request().postDataJSON() ?? {}) as { scenario?: string };
+    const isReplay = reqBody.scenario === "sample_cold";
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        call_id: "2026-12-20-4pm-test",
+        call_id: isReplay ? "2026-12-20-4pm-replay" : "2026-12-20-4pm-test",
         kind: "4pm",
         text_hi: "रमेश, शाम को हल्की सिंचाई करें।",
         text_en: "Ramesh, do light irrigation this evening.",
@@ -105,7 +129,8 @@ test("judge path with mocked API passes axe on / and /tonight/", async ({ page }
         ],
         audio_url: null,
         audio_status: "unavailable",
-        data_source: "live",
+        data_source: isReplay ? "replay" : "live",
+        scenario: isReplay ? scenarioFixture : null,
         simulated: true,
         generated_at: "2026-12-20T16:00:00+05:30",
       }),
@@ -140,18 +165,32 @@ test("judge path with mocked API passes axe on / and /tonight/", async ({ page }
 
   await page.getByRole("button", { name: "Play evening voice alert" }).click();
   await expect(page.getByText("रमेश, शाम को हल्की सिंचाई करें।")).toBeVisible();
-  await page.getByRole("button", { name: /Done/i }).first().click();
+  const doneBtn = page.getByRole("button", { name: /Done/i }).first();
+  await doneBtn.click();
   await expect(page.getByText("1 of 2 actions done")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Done/i }).first()).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  );
+  await expect(doneBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(doneBtn).toHaveCSS("background-color", /rgb\((3, 105, 161|7, 89, 133)\)/);
 
   const tonightAxe = await new AxeBuilder({ page }).analyze();
   const tonightSerious = tonightAxe.violations.filter((v) =>
     ["serious", "critical"].includes(v.impact ?? "")
   );
   expect(tonightSerious).toEqual([]);
+
+  // Switch to replay mode and verify persistent banner, title, and transcript label (L9, H-3)
+  await page.getByLabel("Data mode", { exact: true }).selectOption("sample_cold");
+  const expectedBanner =
+    "Replay of a recorded night: Test Cold Site (synthetic), 2026-12-20. Not live data.";
+  await expect(page.getByRole("status").first()).toContainText(expectedBanner);
+  await expect(page).toHaveTitle(/Replay: Test Cold Site \(synthetic\), 2026-12-20/);
+  await page.getByRole("button", { name: "Play evening voice alert" }).click();
+  await expect(page.getByRole("status")).toHaveCount(2);
+
+  const replayAxe = await new AxeBuilder({ page }).analyze();
+  const replaySerious = replayAxe.violations.filter((v) =>
+    ["serious", "critical"].includes(v.impact ?? "")
+  );
+  expect(replaySerious).toEqual([]);
 
   // Check 320px viewport has no horizontal scroll (RULES.md X-5)
   await page.setViewportSize({ width: 320, height: 640 });
