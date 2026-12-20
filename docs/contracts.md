@@ -174,3 +174,22 @@ All variables are listed in `.env.example` (names only). No secrets live in the 
     - `coldest_temp_c`: `float | null` (`ground_temp_c`, rounded to 1 decimal place)
     - `adherence_pct`: `float | null` (`done / total * 100` rounded to 1 decimal across nights with actions; `null` when total actions is `0`)
   - `note`: plain-language honesty notice stating that past nights are recomputed from model weather data with the same rules, not sensor readings (and notes degraded mode if past weather failed, E54).
+
+---
+
+## 9. Advisor context and verification contract (F4, FR-6–FR-8, L-1–L-5, E58–E65)
+
+- **Daily cap:** Per-household daily counter `questions` (30 requests/day; `429 rate_limited`).
+- **No chat history stored on the server:** Only a 15-minute ephemeral verification record (`ADVCTX#{context_id}`) stores `lang`, `intent`, `prompt_version`, and optional `scenario` — never raw questions, transcripts, or model outputs.
+- **`POST /advisor/context`:**
+  - Request body: `{household_id, question (1..300 chars after stripping control chars), lang: "en"|"hi", scenario?: str|null}`
+  - Response (`200 OK`): `{context_id, system_prompt, user_message, facts, allowed_action_ids, allowed_numbers, prompt_version, max_tokens, rules_answer}`
+  - `user_message` wraps the sanitized question in `<untrusted_question>...</untrusted_question>` delimiters with angle brackets escaped.
+  - `max_tokens` is `250` (`<= 300`, `RULES.md` C-2).
+- **`POST /advisor/verify`:**
+  - Request body: `{household_id, context_id, model_output}` (raw string; capped at 8,000 chars)
+  - The verifier **always recomputes** `allowed_action_ids` and `allowed_numbers` from the household's current state (never trusts client values).
+  - Response (`200 OK`):
+    - Accepted: `{"verified": true, "text": "...", "used_action_ids": [...]}`
+    - Rejected: `{"verified": false, "fallback_text": "...", "reason": "..."}`
+  - Rejection checks: strict JSON (`{"text", "used_action_ids", "numbers_used"}`), non-empty text `<= 600` chars, action IDs subset of allowed set, numbers subset of allowed set (checked in both `numbers_used` and `text`), banned terms (doses, pesticide/medicine/product words, `ml`/`mg`/`kg`/etc.), and mostly Devanagari when `lang == "hi"`.

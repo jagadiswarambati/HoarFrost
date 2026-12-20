@@ -223,3 +223,30 @@ class MemoryStore:
             payload["updated_at"] = updated_at
             self._items[key] = {"payload": payload, "ttl": ttl}
             return dict(payload)
+
+    def put_advisor_ctx(
+        self,
+        household_id: str,
+        context_id: str,
+        payload: dict[str, Any],
+        *,
+        ttl: int,
+    ) -> None:
+        key = (f"HH#{household_id}", f"ADVCTX#{context_id}")
+        with self._lock:
+            self._items[key] = {"payload": dict(payload), "ttl": ttl}
+
+    def get_advisor_ctx(
+        self,
+        household_id: str,
+        context_id: str,
+        *,
+        now: datetime,
+    ) -> dict[str, Any] | None:
+        key = (f"HH#{household_id}", f"ADVCTX#{context_id}")
+        with self._lock:
+            item = self._items.get(key)
+        if item is None or not _is_alive(int(item["ttl"]), now):
+            return None
+        payload = item["payload"]
+        return dict(payload) if isinstance(payload, dict) else None

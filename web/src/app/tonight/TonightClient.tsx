@@ -226,6 +226,12 @@ export function TonightClient() {
           >
             Past 14 nights
           </Link>
+          <Link
+            href={`/advisor/?hh=${encodeURIComponent(householdId)}`}
+            className="btn btn-secondary"
+          >
+            Ask advisor
+          </Link>
         </section>
       )}
 

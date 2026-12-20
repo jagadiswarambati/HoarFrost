@@ -139,3 +139,24 @@ class Store(Protocol):
     ) -> dict[str, Any]:
         """Conditionally update an action's status; raises AlreadyExists on state mismatch."""
         ...
+
+    def put_advisor_ctx(
+        self,
+        household_id: str,
+        context_id: str,
+        payload: dict[str, Any],
+        *,
+        ttl: int,
+    ) -> None:
+        """Store minimal ephemeral advisor context (no raw question or chat history)."""
+        ...
+
+    def get_advisor_ctx(
+        self,
+        household_id: str,
+        context_id: str,
+        *,
+        now: datetime,
+    ) -> dict[str, Any] | None:
+        """Return unexpired advisor context metadata if present."""
+        ...

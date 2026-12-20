@@ -200,6 +200,22 @@
   - Bundle size: `/trends/` route-own JS is `5.9 KB` gzip (well under `120 KB` FR-14 cap); `/` `181.3 KB`, `/tonight/` `186.4 KB`.
   - Note: H2 Amplify Hosting web deploy remains blocked by account app quota (`LimitExceededException`); backend deployed to `ap-south-1`.
 
+### F4 — Advisor with rules and local Ollama providers, verified output (2026-12-20)
+
+- **Role:** AWS Generative-AI Engineer (output verification, prompt-injection defence; Security & Reliability).
+- **What now exists:**
+  - `docs/contracts.md`: documented `POST /advisor/context` and `POST /advisor/verify` (ephemeral `ADVCTX#` 15-min TTL with no raw question or chat history stored; daily cap `questions: 30`).
+  - `backend/src/hoarfrost/prompts/advisor_v1.py` (`advisor_v1.0.0`, `MAX_TOKENS=250`): strict JSON system prompt marking `<untrusted_question>` as untrusted data and escaping `<` / `>`.
+  - `backend/src/hoarfrost/domain/verify.py`: pure sanitization, deterministic keyword intent matching (`L-3`), traceable `AdvisorFacts`, tight `extract_allowed_numbers()`, strict JSON + action ID + numeric (both `numbers_used` and inline prose) + banned-term/dose + Devanagari script verifier (`L-2`), and deterministic `advice.json` fallback.
+  - `backend/src/hoarfrost/ports/store.py`, `adapters/memory_store.py`, `adapters/dynamo_store.py`: added TTL-checked `put_advisor_ctx` / `get_advisor_ctx` storing only `{lang, intent, prompt_version, scenario}` (no raw user speech/questions).
+  - `backend/src/hoarfrost/handlers/api.py`, `template.yaml`, `docs/openapi.json`, `web/src/api/schema.d.ts`, `ARCHITECTURE.md` + SVGs: added `POST /advisor/context` and `POST /advisor/verify` (recomputing allowed sets from live household state on every verify; metrics `AdvisorVerified` / `AdvisorRejected{reason}`).
+  - `web/src/lib/advisor/` (`types.ts`, `rulesProvider.ts`, `ollamaProvider.ts`): provider interface, default `rules` provider, optional `ollama` provider (localhost/`127.0.0.1` only, zero requests on load per `FR-7`, `{targetAddressSpace: "loopback"}`, 60 s abort `E62`, exact-origin PowerShell setup command never `*` per `FR-8`).
+  - `web/src/app/advisor/`: segmented provider switch, language toggle, Hindi quality warning (`E64`), traceable facts strip, EN/HI question chips, `"Use my local AI"` button, error help panel (`E58`/`E59`), `aria-live="polite"` message list with verified/fallback badges, disclaimer. Enabled `Advisor` in `navFlags.ts` and linked from `/tonight/`.
+  - Tests: `backend/tests/unit/test_advisor_verify.py`, `web/src/lib/advisor/ollamaProvider.test.ts`, updated `ui.test.tsx`, Playwright FR-7 test (zero `:11434` requests before click) + axe + `320px`, smoke step `S18`.
+  - Bundle size: `/advisor/` route-own JS is `6.5 KB` gzip (well under `120 KB` FR-14 cap).
+  - Note: H2 Amplify Hosting web deploy remains blocked by account app quota (`LimitExceededException`); backend deployed to `ap-south-1`. Cloud Bedrock (W6) is not built, so only `rules` and `ollama` providers ship.
+
+
 
 
 

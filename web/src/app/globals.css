@@ -1253,6 +1253,85 @@ code {
   margin: var(--sp-12) 0 var(--sp-16);
 }
 
+/* Advisor F4 */
+.advisor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-16);
+  justify-content: space-between;
+}
+
+.segmented-control {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+}
+
+.advisor-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-12);
+  align-items: stretch;
+}
+
+.text-input {
+  flex: 1 1 14rem;
+  min-height: 44px;
+  padding: var(--sp-8) var(--sp-12);
+  border-radius: var(--radius-ctrl);
+  border: 1px solid var(--night-700);
+  background: var(--night-900);
+  color: var(--text);
+  font-size: var(--fs-16);
+}
+
+.ollama-panel {
+  margin-top: var(--sp-16);
+  padding-top: var(--sp-16);
+  border-top: 1px solid var(--night-700);
+}
+
+.ollama-help {
+  margin-top: var(--sp-12);
+  padding: var(--sp-16);
+  border-radius: var(--radius-ctrl);
+  border: 1px solid var(--watch);
+  background: var(--night-900);
+}
+
+.code-block {
+  background: #050a14;
+  color: var(--text);
+  border: 1px solid var(--night-700);
+  border-radius: var(--radius-ctrl);
+  padding: var(--sp-12);
+  overflow-x: auto;
+  font-size: var(--fs-14);
+  margin: 0 0 var(--sp-12);
+}
+
+.advisor-messages {
+  display: grid;
+  gap: var(--sp-12);
+}
+
+.advisor-msg {
+  border-radius: var(--radius-ctrl);
+  padding: var(--sp-12) var(--sp-16);
+  border: 1px solid var(--night-700);
+}
+
+.advisor-msg-user {
+  background: var(--night-700);
+}
+
+.advisor-msg-bot {
+  background: var(--night-900);
+}
+
 /* Mobile NavBar disclosure */
 @media (max-width: 640px) {
   .menu-toggle {

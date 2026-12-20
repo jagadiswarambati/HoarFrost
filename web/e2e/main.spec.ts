@@ -524,3 +524,130 @@ test("/trends/ renders heat strip, trend chart, honesty notice, passes axe, and 
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(scrollWidth).toBeLessThanOrEqual(321);
 });
+
+test("/advisor/ makes zero localhost:11434 requests before click (FR-7), answers via rules, passes axe", async ({
+  page,
+}) => {
+  const ollamaRequests: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().includes(":11434")) {
+      ollamaRequests.push(req.url());
+    }
+  });
+
+  await page.route(`**/households/${HH_ID}`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        household_id: HH_ID,
+        first_name: "Ramesh",
+        language: "hi-IN",
+        lat_rounded: 28.3,
+        lon_rounded: 74.96,
+        crops: ["sensitive"],
+        animals: ["calf"],
+        heater_type: "charcoal",
+        field_position: "low_lying",
+        created_at: "2026-12-20T16:00:00+05:30",
+      }),
+    });
+  });
+
+  await page.route(`**/tonight/${HH_ID}*`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        household_id: HH_ID,
+        anchor_date: "2026-12-20",
+        data_source: "cache",
+        generated_at: "2026-12-20T16:00:00+05:30",
+        model_version: "1.0.0",
+        params_version: "0.1.0-heuristic",
+        window_start: "2026-12-20T22:00:00+05:30",
+        window_end: "2026-12-21T07:00:00+05:30",
+        assessment: {
+          level: "HIGH",
+          worst_hour: "2026-12-21T04:00:00+05:30",
+          t_ground_c: -0.8,
+          t_2m_c: 3.2,
+          cloud_pct: 10,
+          wind_ms: 1.1,
+          dew_point_c: -1.0,
+          threshold_c: 1.0,
+          margin_c: -1.8,
+          uncertain: false,
+          visible_frost_likely: true,
+          cold_risk: true,
+          frost_module_active: true,
+          usable_hours: 9,
+          window_start: "2026-12-20T22:00:00+05:30",
+          window_end: "2026-12-21T07:00:00+05:30",
+          rules_version: "1.0.0",
+          params_version: "0.1.0-heuristic",
+        },
+        advice: {
+          text_hi: "परीक्षण",
+          text_en: "Test",
+          actions: [],
+          numbers_used: [],
+          cold_risk: true,
+          hindi_reviewed: false,
+          simulated: true,
+        },
+        warnings: [],
+      }),
+    });
+  });
+
+  await page.route("**/advisor/context", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        context_id: "ctx-e2e",
+        system_prompt: "sys",
+        user_message: "usr",
+        facts: {
+          level: "HIGH",
+          data_source: "cache",
+          min_temp_c: 3.2,
+          ground_temp_c: -0.8,
+          cloud_pct: 10,
+          wind_ms: 1.1,
+          dew_point_c: -1.0,
+          threshold_c: 1.0,
+          margin_c: -1.8,
+          summary_line: "risk level HIGH, tonight's minimum 3.2 °C, cloud 10 %, wind 1.1 m/s",
+        },
+        allowed_action_ids: ["frost_high_irrigate"],
+        allowed_numbers: [3.2, -0.8, 10, 1.1],
+        prompt_version: "advisor_v1.0.0",
+        max_tokens: 250,
+        rules_answer: "Frost guidance (level: HIGH): apply light irrigation this evening.",
+      }),
+    });
+  });
+
+  await page.goto(`/advisor/?hh=${HH_ID}`);
+  await expect(page.getByRole("heading", { name: "Cold-night advisor" })).toBeVisible();
+  await expect(page.getByText(/tonight's minimum 3.2 °C/)).toBeVisible();
+
+  // FR-7: NO request to Ollama before user clicks "Use my local AI"
+  expect(ollamaRequests).toEqual([]);
+
+  await page.getByRole("button", { name: "Should I irrigate tonight?" }).click();
+  await expect(
+    page.getByText("Frost guidance (level: HIGH): apply light irrigation this evening.")
+  ).toBeVisible();
+  expect(ollamaRequests).toEqual([]);
+
+  const axe = await new AxeBuilder({ page }).analyze();
+  const serious = axe.violations.filter((v) => ["serious", "critical"].includes(v.impact ?? ""));
+  expect(serious).toEqual([]);
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(scrollWidth).toBeLessThanOrEqual(321);
+});

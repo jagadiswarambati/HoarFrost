@@ -189,6 +189,66 @@
         "summary": "POST /actions/{household_id}/{action_id}/confirm"
       }
     },
+    "/advisor/context": {
+      "post": {
+        "operationId": "advisor_context_advisor_context_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Return",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "POST /advisor/context"
+      }
+    },
+    "/advisor/verify": {
+      "post": {
+        "operationId": "advisor_verify_advisor_verify_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Return",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "POST /advisor/verify"
+      }
+    },
     "/calls/{household_id}/run": {
       "post": {
         "operationId": "run_call_calls__household_id__run_post",

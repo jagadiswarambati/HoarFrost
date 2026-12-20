@@ -198,6 +198,43 @@ export interface HistoryResponse {
   note: string;
 }
 
+export interface AdvisorFacts {
+  level: RiskLevel;
+  data_source: string;
+  min_temp_c: number | null;
+  ground_temp_c: number | null;
+  cloud_pct: number | null;
+  wind_ms: number | null;
+  dew_point_c: number | null;
+  threshold_c: number | null;
+  margin_c: number | null;
+  summary_line: string;
+}
+
+export interface AdvisorContextResponse {
+  context_id: string;
+  system_prompt: string;
+  user_message: string;
+  facts: AdvisorFacts;
+  allowed_action_ids: string[];
+  allowed_numbers: number[];
+  prompt_version: string;
+  max_tokens: number;
+  rules_answer: string;
+}
+
+export type AdvisorVerifyResponse =
+  | {
+      verified: true;
+      text: string;
+      used_action_ids: string[];
+    }
+  | {
+      verified: false;
+      fallback_text: string;
+      reason: string;
+    };
+
 export const DEMO_HOUSEHOLD_PAYLOAD: HouseholdCreatePayload = {
   first_name: "Ramesh",
   language: "hi-IN",
@@ -316,4 +353,34 @@ export async function getHistory(householdId: string, days = 14): Promise<Histor
   return requestJson<HistoryResponse>(
     `/households/${encodeURIComponent(householdId)}/history?days=${encodeURIComponent(String(days))}`
   );
+}
+
+export async function getAdvisorContext(payload: {
+  household_id: string;
+  question: string;
+  lang: "en" | "hi";
+  scenario?: string | null;
+}): Promise<AdvisorContextResponse> {
+  const body = payload.scenario
+    ? payload
+    : {
+        household_id: payload.household_id,
+        question: payload.question,
+        lang: payload.lang,
+      };
+  return requestJson<AdvisorContextResponse>("/advisor/context", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function verifyAdvisorOutput(payload: {
+  household_id: string;
+  context_id: string;
+  model_output: string;
+}): Promise<AdvisorVerifyResponse> {
+  return requestJson<AdvisorVerifyResponse>("/advisor/verify", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }

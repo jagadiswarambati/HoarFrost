@@ -219,6 +219,8 @@ Household IDs are random UUID4 capability tokens (no login), expiring after 14 d
 | `/tonight/{id}` | `GET` | L5, L9, L10 | Explained assessment, `data_source`, `modules[]` (`?scenario=&kind=`) |
 | `/calls/{id}/run` | `POST` | L6, L9, L10 | Generate idempotent simulated call and cached Polly MP3 |
 | `/actions/{id}/{action_id}/confirm` | `POST` | L8 | Mark an action `done` or `skipped` (idempotent, `409` on reversal) |
+| `/advisor/context` | `POST` | F4 | Build grounded, injection-hardened prompt context and deterministic rules answer |
+| `/advisor/verify` | `POST` | F4 | Strictly verify untrusted model JSON output or return deterministic fallback |
 
 ---
 

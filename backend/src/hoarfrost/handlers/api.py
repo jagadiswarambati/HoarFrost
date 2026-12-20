@@ -68,9 +68,27 @@ from hoarfrost.domain.models import Assessment, HourlyPoint, RiskLevel
 from hoarfrost.domain.modules import ModuleInput, ModuleResult, evaluate_modules, min_window_t2m_c
 from hoarfrost.domain.risk import RULES_VERSION, assess_night
 from hoarfrost.domain.timeutil import IST, night_anchor_date, night_window
+from hoarfrost.domain.verify import (
+    build_deterministic_fallback,
+    build_facts,
+    classify_intent,
+    extract_allowed_numbers,
+    sanitize_question,
+    verify_model_output,
+)
 from hoarfrost.ports.clock import Clock
 from hoarfrost.ports.store import AlreadyExists, RateLimitExceeded, Store
 from hoarfrost.ports.weather import CACHE_TTL, CacheEntry, WeatherProvider, WeatherResult
+from hoarfrost.prompts.advisor_v1 import (
+    MAX_TOKENS as ADVISOR_MAX_TOKENS,
+)
+from hoarfrost.prompts.advisor_v1 import (
+    PROMPT_VERSION as ADVISOR_PROMPT_VERSION,
+)
+from hoarfrost.prompts.advisor_v1 import (
+    build_system_prompt,
+    build_user_message,
+)
 
 logger = Logger(service="hoarfrost")
 metrics = Metrics(namespace="Hoarfrost", service="hoarfrost")
@@ -81,6 +99,7 @@ ASSESSMENT_TTL = timedelta(days=7)
 CALL_TTL = timedelta(days=7)
 ACTION_TTL = timedelta(days=7)
 COUNTER_TTL = timedelta(days=2)
+ADVISOR_CTX_TTL = timedelta(minutes=15)
 
 ALLOWED_METHODS_BY_PATH: dict[str, frozenset[str]] = {
     "/health": frozenset({"GET"}),
@@ -91,6 +110,8 @@ ALLOWED_METHODS_BY_PATH: dict[str, frozenset[str]] = {
     "/tonight/{id}": frozenset({"GET"}),
     "/calls/{id}/run": frozenset({"POST"}),
     "/actions/{id}/{action_id}/confirm": frozenset({"POST"}),
+    "/advisor/context": frozenset({"POST"}),
+    "/advisor/verify": frozenset({"POST"}),
 }
 
 
@@ -202,6 +223,27 @@ class ActionConfirmRequest(BaseModel):
     status: Literal["done", "skipped"]
 
 
+class AdvisorContextRequest(BaseModel):
+    """Validated POST /advisor/context body (F4, FR-6, L-3)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    household_id: str
+    question: str
+    lang: Literal["en", "hi"] = "en"
+    scenario: str | None = None
+
+
+class AdvisorVerifyRequest(BaseModel):
+    """Validated POST /advisor/verify body (F4, FR-6, L-2)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    household_id: str
+    context_id: str
+    model_output: str
+
+
 class HealthResponse(BaseModel):
     """Liveness response payload for GET /health."""
 
@@ -303,6 +345,8 @@ def _match_allowed_methods(path: str) -> frozenset[str] | None:
         return ALLOWED_METHODS_BY_PATH.get("/calls/{id}/run")
     if len(parts) == 4 and parts[0] == "actions" and parts[3] == "confirm":
         return ALLOWED_METHODS_BY_PATH.get("/actions/{id}/{action_id}/confirm")
+    if len(parts) == 2 and parts[0] == "advisor" and parts[1] in {"context", "verify"}:
+        return ALLOWED_METHODS_BY_PATH.get(f"/advisor/{parts[1]}")
     return None
 
 
@@ -1105,6 +1149,254 @@ def confirm_action(household_id: str, action_id: str) -> Response[dict[str, Any]
             "changed": changed,
             "updated_at": updated_iso,
             "summary": summary.model_dump(),
+        },
+    )
+
+
+def _evaluate_advisor_state(
+    profile: HouseholdProfile,
+    store: Store,
+    now: datetime,
+    scenario: str | None,
+) -> tuple[Assessment, list[ModuleResult], str]:
+    config = load_thresholds()
+    catalog = load_advice()
+    store_anchor = night_anchor_date(now)
+    weather_result: WeatherResult | None = None
+    eval_anchor = store_anchor
+
+    if scenario is not None:
+        meta, weather_result = _load_replay(scenario, profile.lat_rounded, profile.lon_rounded)
+        eval_anchor = meta.night_date
+    else:
+        provider = CachingProvider(
+            live=_get_weather_live(),
+            cache=StoreWeatherCache(store, _CLOCK),
+            clock=_CLOCK,
+        )
+        try:
+            weather_result = provider.get_window(
+                profile.lat_rounded, profile.lon_rounded, store_anchor
+            )
+        except UpstreamUnavailable:
+            weather_result = None
+
+    points = weather_result.points if weather_result is not None else ()
+    data_source = weather_result.source if weather_result is not None else "live"
+    assessment = assess_night(
+        points,
+        anchor_date=eval_anchor,
+        crops=profile.crops,
+        config=config,
+        field_position=profile.field_position,
+    )
+    active_modules = evaluate_modules(
+        ModuleInput(
+            assessment=assessment,
+            crops=profile.crops,
+            animals=profile.animals,
+            heater_type=profile.heater_type,
+            kind="8pm",
+            config=config,
+            min_t2m_c=min_window_t2m_c(assessment.inputs),
+        ),
+        catalog,
+    )
+    return assessment, list(active_modules), data_source
+
+
+@app.post("/advisor/context")
+def advisor_context() -> Response[dict[str, Any]]:
+    """Build grounded, injection-hardened prompt context and deterministic rules answer (F4)."""
+    raw_body = app.current_event.decoded_body or ""
+    if len(raw_body.encode("utf-8")) > MAX_BODY_BYTES:
+        return _error_response(400, "invalid_input", "Request body exceeds 256 KB limit.")
+    try:
+        data = json.loads(raw_body)
+        if not isinstance(data, dict):
+            raise ValueError("JSON body must be an object")
+        req = AdvisorContextRequest.model_validate(data)
+        hh_id = parse_household_id(req.household_id)
+        question = sanitize_question(req.question)
+    except (json.JSONDecodeError, ValidationError, ValueError):
+        return _error_response(400, "invalid_input", "Invalid advisor context request payload.")
+
+    now = _CLOCK.now()
+    store = _get_store()
+    profile = store.get_household(hh_id, now=now)
+    if profile is None:
+        return _error_response(404, "not_found", "Household not found.")
+
+    yyyymmdd = now.astimezone(IST).strftime("%Y%m%d")
+    try:
+        store.increment_daily_counter(
+            hh_id,
+            yyyymmdd,
+            "questions",
+            limit=DAILY_CAPS["questions"],
+            ttl=int((now + COUNTER_TTL).timestamp()),
+            now=now,
+        )
+    except RateLimitExceeded:
+        return _error_response(429, "rate_limited", "Daily question limit reached.")
+
+    try:
+        assessment, active_modules, data_source = _evaluate_advisor_state(
+            profile, store, now, req.scenario
+        )
+    except NotFound:
+        return _error_response(404, "not_found", "Replay scenario not found.")
+
+    intent = classify_intent(question)
+    facts = build_facts(assessment, data_source=data_source)
+    all_actions = [a for mod in active_modules for a in mod.actions]
+    allowed_action_ids = [a.id for a in all_actions]
+    allowed_numbers = extract_allowed_numbers(assessment, active_modules)
+    actions_summary = (
+        "; ".join(
+            f"{a.id}: {a.text_hi if req.lang == 'hi' else a.text_en}" for a in all_actions
+        )
+        or "no actions"
+    )
+    rules_answer = build_deterministic_fallback(
+        intent=intent,
+        assessment=assessment,
+        modules=active_modules,
+        lang=req.lang,
+        catalog=load_advice(),
+    )
+    context_id = str(uuid4())
+    store.put_advisor_ctx(
+        hh_id,
+        context_id,
+        {
+            "lang": req.lang,
+            "intent": intent,
+            "prompt_version": ADVISOR_PROMPT_VERSION,
+            "scenario": req.scenario,
+        },
+        ttl=int((now + ADVISOR_CTX_TTL).timestamp()),
+    )
+
+    logger.info(
+        "Advisor context built",
+        extra={
+            "request_id": _request_id(),
+            "hh_ref": hash_household_ref(hh_id),
+            "prompt_version": ADVISOR_PROMPT_VERSION,
+            "intent": intent,
+            "lang": req.lang,
+        },
+    )
+    return _json_response(
+        200,
+        {
+            "context_id": context_id,
+            "system_prompt": build_system_prompt(
+                lang=req.lang,
+                facts_summary=facts.summary_line,
+                allowed_action_ids=allowed_action_ids,
+                allowed_numbers=allowed_numbers,
+                actions_summary=actions_summary,
+            ),
+            "user_message": build_user_message(question),
+            "facts": facts.model_dump(mode="json"),
+            "allowed_action_ids": allowed_action_ids,
+            "allowed_numbers": allowed_numbers,
+            "prompt_version": ADVISOR_PROMPT_VERSION,
+            "max_tokens": ADVISOR_MAX_TOKENS,
+            "rules_answer": rules_answer,
+        },
+    )
+
+
+@app.post("/advisor/verify")
+def advisor_verify() -> Response[dict[str, Any]]:
+    """Verify untrusted LLM JSON output by recomputing allowed facts from state (F4, L-2)."""
+    raw_body = app.current_event.decoded_body or ""
+    if len(raw_body.encode("utf-8")) > MAX_BODY_BYTES:
+        return _error_response(400, "invalid_input", "Request body exceeds 256 KB limit.")
+    try:
+        data = json.loads(raw_body)
+        if not isinstance(data, dict):
+            raise ValueError("JSON body must be an object")
+        req = AdvisorVerifyRequest.model_validate(data)
+        hh_id = parse_household_id(req.household_id)
+    except (json.JSONDecodeError, ValidationError, ValueError):
+        return _error_response(400, "invalid_input", "Invalid advisor verify request payload.")
+
+    now = _CLOCK.now()
+    store = _get_store()
+    profile = store.get_household(hh_id, now=now)
+    if profile is None:
+        return _error_response(404, "not_found", "Household not found.")
+
+    ctx = store.get_advisor_ctx(hh_id, req.context_id, now=now) or {}
+    lang = "hi" if ctx.get("lang") == "hi" else "en"
+    intent = str(ctx.get("intent", "general"))
+    scenario = ctx.get("scenario") if isinstance(ctx.get("scenario"), str) else None
+    prompt_version = str(ctx.get("prompt_version", ADVISOR_PROMPT_VERSION))
+
+    try:
+        assessment, active_modules, _ = _evaluate_advisor_state(profile, store, now, scenario)
+    except NotFound:
+        assessment, active_modules, _ = _evaluate_advisor_state(profile, store, now, None)
+
+    allowed_action_ids = {a.id for mod in active_modules for a in mod.actions}
+    allowed_numbers = set(extract_allowed_numbers(assessment, active_modules))
+    outcome = verify_model_output(
+        req.model_output,
+        allowed_action_ids=allowed_action_ids,
+        allowed_numbers=allowed_numbers,
+        lang=lang,
+    )
+
+    if outcome.verified and outcome.text is not None:
+        metrics.add_metric(name="AdvisorVerified", unit=MetricUnit.Count, value=1)
+        logger.info(
+            "Advisor output verified",
+            extra={
+                "request_id": _request_id(),
+                "hh_ref": hash_household_ref(hh_id),
+                "prompt_version": prompt_version,
+                "verified": True,
+            },
+        )
+        return _json_response(
+            200,
+            {
+                "verified": True,
+                "text": outcome.text,
+                "used_action_ids": outcome.used_action_ids,
+            },
+        )
+
+    reason = outcome.reason or "verification_failed"
+    fallback_text = build_deterministic_fallback(
+        intent=intent,
+        assessment=assessment,
+        modules=active_modules,
+        lang=lang,
+        catalog=load_advice(),
+    )
+    metrics.add_dimension(name="reason", value=reason)
+    metrics.add_metric(name="AdvisorRejected", unit=MetricUnit.Count, value=1)
+    logger.info(
+        "Advisor output rejected",
+        extra={
+            "request_id": _request_id(),
+            "hh_ref": hash_household_ref(hh_id),
+            "prompt_version": prompt_version,
+            "verified": False,
+            "reason": reason,
+        },
+    )
+    return _json_response(
+        200,
+        {
+            "verified": False,
+            "fallback_text": fallback_text,
+            "reason": reason,
         },
     )
 

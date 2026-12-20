@@ -564,6 +564,88 @@ def step_s17_history(api_url: str | None) -> str:
     return f"14 nights, nights_at_risk={summary['nights_at_risk']}, days=0/99 -> 400"
 
 
+@register(
+    "S18",
+    "advisor context + verify accepts canned good output and rejects bad output",
+    requires_live=True,
+)
+def step_s18_advisor(api_url: str | None) -> str:
+    assert api_url is not None
+    base = api_url.rstrip("/")
+    hh_id = _STATE.get("household_id")
+    if not hh_id:
+        st, _, created = _http_request(
+            f"{base}/households", method="POST", body=json.dumps(DEMO_PROFILE)
+        )
+        if st != 201:
+            raise AssertionError(f"S18 helper create failed: {st} {created}")
+        hh_id = str(created["household_id"])
+        _STATE["household_id"] = hh_id
+
+    st_ctx, _, ctx = _http_request(
+        f"{base}/advisor/context",
+        method="POST",
+        body=json.dumps(
+            {
+                "household_id": hh_id,
+                "question": "Should I irrigate tonight?",
+                "lang": "en",
+            }
+        ),
+    )
+    if st_ctx != 200 or not ctx.get("context_id") or not ctx.get("rules_answer"):
+        raise AssertionError(f"S18 context failed: {st_ctx} {ctx}")
+
+    allowed_ids = ctx.get("allowed_action_ids") or []
+    good_payload = json.dumps(
+        {
+            "text": "Follow the night forecast guidance and check updates at 10 PM.",
+            "used_action_ids": allowed_ids[:1],
+            "numbers_used": [],
+        }
+    )
+    st_ok, _, ok_body = _http_request(
+        f"{base}/advisor/verify",
+        method="POST",
+        body=json.dumps(
+            {
+                "household_id": hh_id,
+                "context_id": ctx["context_id"],
+                "model_output": good_payload,
+            }
+        ),
+    )
+    if st_ok != 200 or ok_body.get("verified") is not True:
+        raise AssertionError(f"S18 good verify failed: {st_ok} {ok_body}")
+
+    bad_payload = json.dumps(
+        {
+            "text": "Apply 50 ml chemical dose tonight.",
+            "used_action_ids": ["invented_action_xyz"],
+            "numbers_used": [50],
+        }
+    )
+    st_bad, _, bad_body = _http_request(
+        f"{base}/advisor/verify",
+        method="POST",
+        body=json.dumps(
+            {
+                "household_id": hh_id,
+                "context_id": ctx["context_id"],
+                "model_output": bad_payload,
+            }
+        ),
+    )
+    if (
+        st_bad != 200
+        or bad_body.get("verified") is not False
+        or not bad_body.get("fallback_text")
+    ):
+        raise AssertionError(f"S18 bad verify failed: {st_bad} {bad_body}")
+
+    return f"ctx ok, good=verified, bad=fallback({bad_body.get('reason')})"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the Hoarfrost smoke ladder.")
     parser.add_argument("--api", default=None, help="Base URL of the deployed HTTP API")
