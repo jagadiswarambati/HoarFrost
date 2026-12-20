@@ -7,8 +7,6 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from aws_lambda_powertools.utilities.typing import LambdaContext
-from aws_lambda_powertools.utilities.typing import LambdaContext
-
 from hoarfrost.adapters.memory_store import MemoryStore
 from hoarfrost.domain.models import HourlyPoint
 from hoarfrost.domain.timeutil import IST, night_anchor_date, night_window
