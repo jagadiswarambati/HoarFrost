@@ -30,6 +30,7 @@ import {
   type ScenarioInfo,
   type TonightResponse,
 } from "@/lib/api";
+import { buildPlaceLabel, saveFarm } from "@/lib/savedFarms";
 
 export function TonightClient() {
   const router = useRouter();
@@ -112,6 +113,11 @@ export function TonightClient() {
         if (!active) return;
         setProfile(hh);
         setTonight(tonightData);
+        saveFarm({
+          id: hh.household_id,
+          first_name: hh.first_name,
+          place_label: buildPlaceLabel(hh.lat_rounded, hh.lon_rounded),
+        });
         setError(null);
         setLoadedKey(key);
         setStatusMessage(

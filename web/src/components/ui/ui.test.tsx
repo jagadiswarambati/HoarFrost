@@ -1,6 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Badge } from "./Badge";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
 import { Button } from "./Button";
 import { Card } from "./Card";
 import { Chip } from "./Chip";
@@ -76,6 +80,7 @@ describe("UI design system components (F0)", () => {
     render(<NavBar />);
     expect(screen.getByRole("link", { name: "Home" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Tonight" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "My farms" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Trends" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Advisor" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "How it works" })).toBeInTheDocument();

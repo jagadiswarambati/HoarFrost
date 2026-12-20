@@ -1,5 +1,5 @@
 export interface NavItem {
-  key: "home" | "tonight" | "trends" | "advisor" | "architecture" | "signin";
+  key: "home" | "tonight" | "farms" | "trends" | "advisor" | "architecture" | "signin";
   label: string;
   href: string;
   enabled: boolean;
@@ -12,6 +12,7 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { key: "home", label: "Home", href: "/", enabled: true },
   { key: "tonight", label: "Tonight", href: "/tonight/", enabled: true },
+  { key: "farms", label: "My farms", href: "/farms/", enabled: true },
   { key: "trends", label: "Trends", href: "/trends/", enabled: true },
   { key: "advisor", label: "Advisor", href: "/advisor/", enabled: true },
   { key: "architecture", label: "How it works", href: "/architecture/", enabled: true },

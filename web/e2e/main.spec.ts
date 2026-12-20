@@ -651,3 +651,81 @@ test("/advisor/ makes zero localhost:11434 requests before click (FR-7), answers
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(scrollWidth).toBeLessThanOrEqual(321);
 });
+
+test("/farms/ shows NavBar switcher, handles expired farm (E70), keyboard & axe (F6a)", async ({
+  page,
+}) => {
+  const expiredId = "99999999-9999-4999-8999-999999999999";
+  await page.addInitScript(
+    ({ hhId, expId }) => {
+      window.localStorage.setItem(
+        "hoarfrost.farms.v1",
+        JSON.stringify([
+          {
+            id: hhId,
+            first_name: "Ramesh",
+            place_label: "Demo location (Churu area)",
+            last_opened: "2026-12-20T10:30:00.000Z",
+          },
+          {
+            id: expId,
+            first_name: "Expired Plot",
+            place_label: "27.00° N, 74.00° E",
+            last_opened: "2026-12-01T10:30:00.000Z",
+          },
+        ])
+      );
+    },
+    { hhId: HH_ID, expId: expiredId }
+  );
+
+  await page.route(`**/households/${HH_ID}`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        household_id: HH_ID,
+        first_name: "Ramesh",
+        language: "hi-IN",
+        lat_rounded: 28.3,
+        lon_rounded: 74.96,
+        crops: ["sensitive"],
+        animals: ["calf"],
+        heater_type: "charcoal",
+        field_position: "low_lying",
+        created_at: "2026-12-20T16:00:00+05:30",
+      }),
+    });
+  });
+
+  await page.route(`**/households/${expiredId}`, async (route) => {
+    await route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: { code: "not_found", message: "Household not found.", request_id: "req-exp" },
+      }),
+    });
+  });
+
+  await page.goto("/farms/");
+  await expect(page.getByRole("heading", { name: "My farms" })).toBeVisible();
+  await expect(page.getByLabel("Switch saved farm")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
+  await expect(page.getByText("This farm has expired")).toBeVisible();
+
+  // Keyboard Tab works cleanly
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
+
+  const axe = await new AxeBuilder({ page }).analyze();
+  const serious = axe.violations.filter((v) => ["serious", "critical"].includes(v.impact ?? ""));
+  expect(serious).toEqual([]);
+
+  await page.getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText("This farm has expired")).toHaveCount(0);
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(scrollWidth).toBeLessThanOrEqual(321);
+});

@@ -1366,8 +1366,72 @@ code {
   font-weight: 600;
 }
 
+/* Saved Farms F6a */
+.farm-switcher {
+  min-height: 44px;
+  max-width: 11rem;
+}
+
+.footer-link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--frost);
+  text-decoration: underline;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.farms-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--sp-12);
+}
+
+.farms-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: var(--sp-12);
+}
+
+.checkbox-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-8);
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.checkbox-row input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--frost);
+}
+
 /* Mobile NavBar disclosure */
 @media (max-width: 640px) {
+  .nav-controls {
+    flex-wrap: wrap;
+    max-width: 100%;
+    justify-content: flex-end;
+  }
+
+  .farm-switcher-wrap {
+    order: 3;
+    width: 100%;
+  }
+
+  .farm-switcher {
+    width: 100%;
+    max-width: 100%;
+  }
+
   .menu-toggle {
     display: inline-flex;
   }

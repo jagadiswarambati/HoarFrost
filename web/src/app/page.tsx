@@ -14,6 +14,7 @@ import { Stat } from "@/components/ui/Stat";
 import { ApiError, DEMO_HOUSEHOLD_PAYLOAD, createHousehold } from "@/lib/api";
 import bgManifest from "@/lib/bgManifest.json";
 import { HOME_STRINGS } from "@/lib/i18n";
+import { buildPlaceLabel, saveFarm } from "@/lib/savedFarms";
 
 export default function HomePage() {
   const router = useRouter();
@@ -28,6 +29,11 @@ export default function HomePage() {
     setStatusMessage("Creating demo household and waking the backend service.");
     try {
       const { household_id } = await createHousehold(DEMO_HOUSEHOLD_PAYLOAD);
+      saveFarm({
+        id: household_id,
+        first_name: DEMO_HOUSEHOLD_PAYLOAD.first_name,
+        place_label: buildPlaceLabel(DEMO_HOUSEHOLD_PAYLOAD.lat, DEMO_HOUSEHOLD_PAYLOAD.lon),
+      });
       router.push(`/tonight/?hh=${encodeURIComponent(household_id)}`);
     } catch (err) {
       const message =

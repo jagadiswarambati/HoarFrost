@@ -226,6 +226,17 @@
   - `web/src/components/CropSuggestionsCard.tsx`: two lists (exposed & hardier classes), class chips, source link or `"unreviewed"` chip, basis sentence, and KVK disclaimer; mounted on `/tonight/` (non-blocking fetch) and `/advisor/` (plus `"What should I grow instead?"` EN/HI chips).
   - Tests: `backend/tests/unit/test_crops_suggestions.py`, `CropSuggestionsCard.test.tsx`, smoke step `S19`.
 
+### F6a — Saved farms on this device (2026-12-20)
+
+- **Role:** AWS Amplify Hosting frontend engineer (Security pillar — data minimisation).
+- **What now exists:**
+  - `web/src/lib/savedFarms.ts`: single versioned `localStorage` key `hoarfrost.farms.v1` storing **only** `{id, first_name, place_label, last_opened}` per farm (allowlisted). All storage calls wrapped in `try/catch`; falls back to in-memory list with `storageFallback` notice (`E69`).
+  - `web/src/app/farms/` (`FarmsClient.tsx`, `page.tsx`): `"My farms"` cards with Open, inline Rename (local label only), Forget, `"Add a farm"` profile form (`POST /households`), `"Try the demo"`, friendly `"This farm has expired"` card with Remove (`E70`), `"Forget all on this device"` (`E71`), and storage-unavailable notice (`E69`).
+  - `web/src/components/ui/NavBar.tsx` & `Footer.tsx` (`ForgetAllButton.tsx`): farm switcher shown in `NavBar` once at least one farm exists; `"Sign in"` remains hidden until F6b; `"Forget all on this device"` reachable from footer too.
+  - `web/src/app/page.tsx` & `TonightClient.tsx`: record demo/opened farms automatically in `savedFarms`.
+  - Tests: `savedFarms.test.ts` (4-key allowlist, rename/forget/forget-all, storage-throw fallback), `FarmsClient.test.tsx`, updated `ui.test.tsx`, Playwright `/farms/` test (switcher, expired farm + Remove, Sign in hidden, keyboard Tab, axe clean, 320px safe).
+
+
 
 
 
