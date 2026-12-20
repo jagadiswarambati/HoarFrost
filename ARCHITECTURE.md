@@ -185,9 +185,14 @@ erDiagram
     HOUSEHOLD ||--o{ ACTION : has
     HOUSEHOLD ||--o{ QUESTION : has
     FORECAST_CACHE {
-        string partition_key "FORECAST#lat,lon"
-        string sort_key "DATE#anchor"
-        number ttl
+        string partition_key "CACHE#lat,lon"
+        string sort_key "FORECAST#anchor"
+        number ttl "12 hours"
+    }
+    INDEX_HOUSEHOLDS {
+        string partition_key "INDEX#HOUSEHOLDS"
+        string sort_key "HH#uuid4"
+        number ttl "14 days"
     }
     HOUSEHOLD {
         string partition_key "HH#uuid4"
@@ -197,6 +202,17 @@ erDiagram
         number lat_rounded
         number lon_rounded
         number ttl "14 days"
+    }
+    ASSESSMENT {
+        string partition_key "HH#uuid4"
+        string sort_key "ASSESS#anchor#kind"
+        number ttl "7 days"
+    }
+    COUNTER {
+        string partition_key "HH#uuid4"
+        string sort_key "COUNTER#yyyymmdd#name"
+        number count "calls 50, questions 30"
+        number ttl "2 days"
     }
     CALL {
         string partition_key "HH#uuid4"

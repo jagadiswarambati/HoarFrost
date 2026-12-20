@@ -9,6 +9,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SRC_PKG = HERE / "src" / "hoarfrost"
+CONFIG_DIR = HERE / "config"
 REQUIREMENTS = HERE / "requirements.txt"
 
 
@@ -28,6 +29,12 @@ def main() -> int:
         dest_pkg,
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"),
     )
+
+    dest_cfg = artifacts_dir / "config"
+    if dest_cfg.exists():
+        shutil.rmtree(dest_cfg)
+    if CONFIG_DIR.is_dir():
+        shutil.copytree(CONFIG_DIR, dest_cfg)
 
     cmd = [
         sys.executable,

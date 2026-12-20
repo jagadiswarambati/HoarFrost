@@ -71,3 +71,28 @@
   - Tests: `test_open_meteo.py`, `test_replay.py`, `test_caching_weather.py`, `backend/tests/contract/test_open_meteo_network.py` (`@pytest.mark.network`).
 - **Open item (Human Gate H3):** Run `scripts/fetch_replay.py` against the Open-Meteo archive API for a real cold night (verifying engine returns `HIGH`) and run `scripts/pick_demo_location.py` to choose and record the default demo location in `docs/adr/`.
 
+### L5 — Persistence and API: households and tonight assessment (2026-12-20)
+
+- **Role:** AWS Serverless Data Engineer (DynamoDB single-table, API Gateway, Lambda Powertools; Security, Reliability, Cost Optimisation).
+- **Single-table schema (`docs/architecture.md` & `ARCHITECTURE.md` §6):**
+  - `HH#{id}` / `PROFILE` (TTL 14 days)
+  - `INDEX#HOUSEHOLDS` / `HH#{id}` (TTL 14 days)
+  - `HH#{id}` / `ASSESS#{anchor}#{kind}` (TTL 7 days)
+  - `CACHE#{lat},{lon}` / `FORECAST#{anchor}` (TTL 12 hours; checked explicitly on every read)
+  - `HH#{id}` / `COUNTER#{yyyymmdd}#{name}` (TTL 2 days; caps: `calls: 50`, `questions: 30`)
+  - Reserved: `CALL#`, `ACT#`, `JOB#`.
+- **What now exists:**
+  - `backend/src/hoarfrost/domain/households.py`, `ports/store.py`, `adapters/memory_store.py`, `adapters/dynamo_store.py` (`DynamoStore` + `StoreWeatherCache`).
+  - `backend/src/hoarfrost/handlers/api.py`: `GET /health`, `POST /households` (256 KB cap, India bbox, strict Pydantic, rejects HTML/emoji/control-only names per `S2`), `GET /households/{id}` (400 malformed, 404 unknown/expired), `GET /tonight/{id}` (`CachingProvider(OpenMeteoProvider)`, returns 200 `INSUFFICIENT_DATA` if weather down and no cache). Logs contain only `request_id` and SHA-256 `hh_ref` (no PII/full coords).
+  - `backend/build_lambda.py` now bundles `backend/config/` (`thresholds.json`, `advice.json`, `banned_terms.json`) and `domain/config.py` + `domain/advice.py` resolve both local and Lambda `/var/task/config/` paths.
+  - `template.yaml`: explicit `POST /households`, `GET /households/{id}`, `GET /tonight/{id}` + `$default` fallback; least-privilege DynamoDB IAM (`GetItem`, `PutItem`, `UpdateItem`, `Query`, `DeleteItem`) on `HoarfrostTable.Arn`.
+  - Tests: `test_dynamo_store.py` (moto), `test_households_api.py` (handler, TTL lag, weather-down, privacy log capture).
+  - Regenerated `docs/openapi.json` and `web/src/api/schema.d.ts`.
+- **Live deployment (`ap-south-1`, stack `hoarfrost`):**
+  - `ApiUrl`: `https://sew7frfom2.execute-api.ap-south-1.amazonaws.com/prod`
+  - `TableName`: `hoarfrost-HoarfrostTable-1NTN1TJRV2CJP`
+  - `BucketName`: `hoarfrost-hoarfrostbucket-kyqvbu6ktlnb`
+  - Live smoke ladder: `S0 PASS`, `S1 PASS`, `S1b PASS`, `S2 PASS` (201 + 7 invalid 400s), `S3 PASS` (200/404/400), `S4 PASS` (`source=live level=LOW`).
+- **Error codes used:** `invalid_input` (400/405/409), `not_found` (404), `internal` (500).
+- **Note:** `scripts/smoke.py` `S2` enforces rejecting emoji & HTML names at `POST /households`; `domain/advice.py` `sanitize_name` remains defense-in-depth.
+

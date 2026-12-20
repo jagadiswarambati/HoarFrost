@@ -92,6 +92,15 @@ Resources:
                   - xray:PutTraceSegments
                   - xray:PutTelemetryRecords
                 Resource: "*" # X-Ray trace APIs require Resource "*" (no resource-level ARN scoping)
+              - Sid: HoarfrostTableAccess
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:Query
+                  - dynamodb:DeleteItem
+                Resource: !GetAtt HoarfrostTable.Arn
 
   ApiFunction:
     Type: AWS::Serverless::Function
@@ -119,6 +128,24 @@ Resources:
           Properties:
             ApiId: !Ref HoarfrostHttpApi
             Path: /health
+            Method: GET
+        HouseholdsPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HoarfrostHttpApi
+            Path: /households
+            Method: POST
+        HouseholdGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HoarfrostHttpApi
+            Path: /households/{id}
+            Method: GET
+        TonightGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HoarfrostHttpApi
+            Path: /tonight/{id}
             Method: GET
         DefaultRoute:
           Type: HttpApi

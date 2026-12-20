@@ -13,6 +13,18 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+from uuid import uuid4
+
+DEMO_PROFILE: dict[str, Any] = {
+    "first_name": "Ramesh",
+    "language": "hi-IN",
+    "lat": 28.30,
+    "lon": 74.96,
+    "crops": ["sensitive"],
+    "animals": ["calf"],
+    "heater_type": "charcoal",
+    "field_position": "low_lying",
+}
 
 
 @dataclass(frozen=True)
@@ -24,6 +36,7 @@ class SmokeStep:
 
 
 STEPS: list[SmokeStep] = []
+_STATE: dict[str, str] = {}
 
 
 def register(
@@ -41,9 +54,17 @@ def register(
 
 
 def _http_request(
-    url: str, *, method: str = "GET", timeout: float = 10.0
+    url: str,
+    *,
+    method: str = "GET",
+    body: str | None = None,
+    timeout: float = 15.0,
 ) -> tuple[int, dict[str, str], dict[str, Any]]:
-    req = urllib.request.Request(url, method=method, headers={"Accept": "application/json"})
+    data = body.encode("utf-8") if body is not None else None
+    headers_req = {"Accept": "application/json"}
+    if data is not None:
+        headers_req["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, method=method, headers=headers_req)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             status = resp.status
@@ -105,6 +126,91 @@ def step_s1b_error_model(api_url: str | None) -> str:
     _assert_error_model(body_405, "405")
 
     return "404 and 405 return error model"
+
+
+@register("S2", "POST /households valid 201 and invalid 400s (E8, E13, E14)", requires_live=True)
+def step_s2_create_household(api_url: str | None) -> str:
+    assert api_url is not None
+    base = api_url.rstrip("/")
+
+    status, _, body = _http_request(
+        f"{base}/households", method="POST", body=json.dumps(DEMO_PROFILE)
+    )
+    if status != 201 or "household_id" not in body:
+        raise AssertionError(f"valid POST /households failed: {status} {body}")
+    _STATE["household_id"] = str(body["household_id"])
+
+    invalids = [
+        ("empty", ""),
+        ("wrong_type", json.dumps({**DEMO_PROFILE, "lat": "bad"})),
+        ("extra_field", json.dumps({**DEMO_PROFILE, "extra": 1})),
+        ("oversize", json.dumps({**DEMO_PROFILE, "first_name": "a"}) + (" " * 270_000)),
+        ("outside_india", json.dumps({**DEMO_PROFILE, "lat": 50.0})),
+        ("emoji_name", json.dumps({**DEMO_PROFILE, "first_name": "Ramesh 🌱"})),
+        ("html_name", json.dumps({**DEMO_PROFILE, "first_name": "<script>x</script>"})),
+    ]
+    for label, payload in invalids:
+        st, _, err_body = _http_request(f"{base}/households", method="POST", body=payload)
+        if st != 400:
+            raise AssertionError(f"{label}: expected 400, got {st}: {err_body}")
+        _assert_error_model(err_body, f"S2:{label}")
+    return f"201 created + {len(invalids)} invalid payloads rejected 400"
+
+
+@register("S3", "GET /households/{id} 200, 404, 400 (E15)", requires_live=True)
+def step_s3_get_household(api_url: str | None) -> str:
+    assert api_url is not None
+    base = api_url.rstrip("/")
+    hh_id = _STATE.get("household_id")
+    if not hh_id:
+        st, _, created = _http_request(
+            f"{base}/households", method="POST", body=json.dumps(DEMO_PROFILE)
+        )
+        if st != 201:
+            raise AssertionError(f"helper create failed: {st} {created}")
+        hh_id = str(created["household_id"])
+        _STATE["household_id"] = hh_id
+
+    st_ok, _, body_ok = _http_request(f"{base}/households/{hh_id}", method="GET")
+    if st_ok != 200 or body_ok.get("household_id") != hh_id:
+        raise AssertionError(f"GET valid household failed: {st_ok} {body_ok}")
+
+    st_404, _, body_404 = _http_request(f"{base}/households/{uuid4()}", method="GET")
+    if st_404 != 404:
+        raise AssertionError(f"GET unknown household expected 404, got {st_404}: {body_404}")
+    _assert_error_model(body_404, "S3:404")
+
+    st_400, _, body_400 = _http_request(f"{base}/households/not-a-uuid", method="GET")
+    if st_400 != 400:
+        raise AssertionError(f"GET malformed id expected 400, got {st_400}: {body_400}")
+    _assert_error_model(body_400, "S3:400")
+
+    return "200 ok, 404 unknown, 400 malformed"
+
+
+@register("S4", "GET /tonight/{id} live/cache assessment", requires_live=True)
+def step_s4_tonight(api_url: str | None) -> str:
+    assert api_url is not None
+    base = api_url.rstrip("/")
+    hh_id = _STATE.get("household_id")
+    if not hh_id:
+        st, _, created = _http_request(
+            f"{base}/households", method="POST", body=json.dumps(DEMO_PROFILE)
+        )
+        if st != 201:
+            raise AssertionError(f"helper create failed: {st} {created}")
+        hh_id = str(created["household_id"])
+        _STATE["household_id"] = hh_id
+
+    st, _, body = _http_request(f"{base}/tonight/{hh_id}", method="GET")
+    if st != 200:
+        raise AssertionError(f"GET /tonight failed: {st} {body}")
+    if body.get("data_source") not in {"live", "cache"}:
+        raise AssertionError(f"unexpected data_source: {body.get('data_source')!r}")
+    assessment = body.get("assessment") or {}
+    if "level" not in assessment:
+        raise AssertionError(f"missing assessment.level in {body}")
+    return f"200 source={body['data_source']} level={assessment['level']}"
 
 
 def main(argv: list[str] | None = None) -> int:

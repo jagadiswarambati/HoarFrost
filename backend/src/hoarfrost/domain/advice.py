@@ -14,7 +14,19 @@ from hoarfrost.domain.models import Assessment, CropClass, RiskLevel
 from hoarfrost.domain.numbers_hi import format_temp_hi, round_temp_for_speech
 from hoarfrost.i18n import en, hi
 
-DEFAULT_ADVICE_PATH = Path(__file__).resolve().parents[3] / "config" / "advice.json"
+
+def _resolve_advice_path() -> Path:
+    candidates = (
+        Path(__file__).resolve().parents[3] / "config" / "advice.json",
+        Path(__file__).resolve().parents[2] / "config" / "advice.json",
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return candidates[0]
+
+
+DEFAULT_ADVICE_PATH = _resolve_advice_path()
 MAX_NAME_LEN = 40
 MAX_CALL_SENTENCES = 3
 MAX_CALL_CHARS_HI = 320

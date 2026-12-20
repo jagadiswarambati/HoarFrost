@@ -4,10 +4,10 @@ Source: `PROMPT.md` section 5. Each layer updates the `Test` and `Status` column
 
 | ID | Requirement | Layers | Test | Status |
 | --- | --- | --- | --- | --- |
-| R1 | Compute an explained frost risk for a household's night | L2, L4, L5 | `backend/tests/unit/test_risk.py`, `test_timeutil.py`, `test_config.py` | In progress (L2 pure engine done) |
+| R1 | Compute an explained frost risk for a household's night | L2, L4, L5 | `test_risk.py`, `test_open_meteo.py`, `test_households_api.py`, smoke `S4` | Done (L5 live `S4` green) |
 | R2 | Advice and call scripts in Hindi and English, always with transcript | L3 | `backend/tests/unit/test_advice.py`, `test_numbers_hi.py` | Done (L3) |
 | R3 | Voice output (Hindi audio) with graceful fallback to text | L6 | — | Not started (L6) |
-| R4 | Household profile and assessment API with validation | L5 | — | Not started (L5) |
+| R4 | Household profile and assessment API with validation | L5 | `test_households_api.py`, `test_dynamo_store.py`, smoke `S2`-`S4` | Done (L5 live `S2`-`S4` green) |
 | R5 | Accessible web app usable by a stranger in 30 seconds | L7 | — | Not started (L7) |
 | R6 | Closed loop: actions confirmed done or skipped | L8 | — | Not started (L8) |
 | R7 | Live and replay data modes, replay always labelled | L4, L9 | `backend/tests/unit/test_open_meteo.py`, `test_replay.py`, `test_caching_weather.py` | In progress (L4 adapters done; H3 real fixture pending) |

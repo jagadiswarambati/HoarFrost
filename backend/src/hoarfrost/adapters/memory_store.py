@@ -1,0 +1,124 @@
+"""In-memory Store fake for fast offline tests (mirrors DynamoDB TTL and conditional rules)."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Any
+
+from hoarfrost.domain.households import HouseholdProfile
+from hoarfrost.domain.timeutil import ensure_aware
+from hoarfrost.ports.store import AlreadyExists, RateLimitExceeded
+from hoarfrost.ports.weather import CacheEntry
+
+
+def _is_alive(ttl: int, now: datetime) -> bool:
+    return ttl > int(ensure_aware(now).timestamp())
+
+
+class MemoryStore:
+    """Thread-unsafe in-memory fake implementing the Store port and WeatherCache adapter."""
+
+    def __init__(self) -> None:
+        self._items: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def create_household(self, profile: HouseholdProfile) -> None:
+        pk = f"HH#{profile.household_id}"
+        sk = "PROFILE"
+        if (pk, sk) in self._items:
+            raise AlreadyExists(f"Household already exists: {pk}")
+        item = profile.model_dump(mode="json")
+        self._items[(pk, sk)] = item
+        self._items[("INDEX#HOUSEHOLDS", pk)] = {
+            "household_id": profile.household_id,
+            "ttl": profile.ttl,
+        }
+
+    def get_household(self, household_id: str, *, now: datetime) -> HouseholdProfile | None:
+        item = self._items.get((f"HH#{household_id}", "PROFILE"))
+        if item is None or not _is_alive(int(item["ttl"]), now):
+            return None
+        return HouseholdProfile.model_validate(item)
+
+    def list_household_ids(self, *, now: datetime) -> list[str]:
+        result: list[str] = []
+        for (pk, _sk), item in sorted(self._items.items()):
+            if pk == "INDEX#HOUSEHOLDS" and _is_alive(int(item["ttl"]), now):
+                result.append(str(item["household_id"]))
+        return result
+
+    def put_assessment(
+        self,
+        household_id: str,
+        anchor_date: date,
+        kind: str,
+        payload: dict[str, Any],
+        *,
+        ttl: int,
+        if_not_exists: bool = False,
+    ) -> None:
+        key = (f"HH#{household_id}", f"ASSESS#{anchor_date.isoformat()}#{kind}")
+        if if_not_exists and key in self._items:
+            raise AlreadyExists(f"Assessment already exists: {key}")
+        self._items[key] = {"payload": payload, "ttl": ttl}
+
+    def get_assessment(
+        self, household_id: str, anchor_date: date, kind: str, *, now: datetime
+    ) -> dict[str, Any] | None:
+        key = (f"HH#{household_id}", f"ASSESS#{anchor_date.isoformat()}#{kind}")
+        item = self._items.get(key)
+        if item is None or not _is_alive(int(item["ttl"]), now):
+            return None
+        payload = item["payload"]
+        return payload if isinstance(payload, dict) else None
+
+    def get_weather_cache(
+        self, lat_rounded: float, lon_rounded: float, anchor_date: date, *, now: datetime
+    ) -> CacheEntry | None:
+        pk = f"CACHE#{lat_rounded:.2f},{lon_rounded:.2f}"
+        sk = f"FORECAST#{anchor_date.isoformat()}"
+        item = self._items.get((pk, sk))
+        if item is None or not _is_alive(int(item["ttl"]), now):
+            return None
+        entry = CacheEntry.model_validate(item["entry"])
+        if entry.is_expired(now):
+            return None
+        return entry
+
+    def put_weather_cache(
+        self,
+        lat_rounded: float,
+        lon_rounded: float,
+        anchor_date: date,
+        entry: CacheEntry,
+        *,
+        ttl: int,
+    ) -> None:
+        pk = f"CACHE#{lat_rounded:.2f},{lon_rounded:.2f}"
+        sk = f"FORECAST#{anchor_date.isoformat()}"
+        self._items[(pk, sk)] = {"entry": entry.model_dump(mode="json"), "ttl": ttl}
+
+    def increment_daily_counter(
+        self,
+        household_id: str,
+        yyyymmdd: str,
+        name: str,
+        *,
+        limit: int,
+        ttl: int,
+        now: datetime,
+    ) -> int:
+        key = (f"HH#{household_id}", f"COUNTER#{yyyymmdd}#{name}")
+        existing = self._items.get(key)
+        current = (
+            int(existing["count"]) if (existing and _is_alive(int(existing["ttl"]), now)) else 0
+        )
+        if current >= limit:
+            raise RateLimitExceeded(f"Daily cap reached for {name} ({limit})")
+        new_count = current + 1
+        self._items[key] = {"count": new_count, "ttl": ttl}
+        return new_count
+
+    def force_expire(self, pk: str, sk: str, *, ttl: int) -> None:
+        """Test helper simulating DynamoDB TTL deletion lag (item present but expired)."""
+        if (pk, sk) in self._items:
+            self._items[(pk, sk)]["ttl"] = ttl

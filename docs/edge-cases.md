@@ -11,9 +11,9 @@ Source: `PROMPT.md` section 6. Every E-ID must have a test in its owning layer (
 | E3 | Missing hourly values; fewer than 6 usable of the 9 hours; all missing. | L2 | `backend/tests/unit/test_risk.py` |
 | E4 | Units and impossible values: wind must be m/s; reject wind over 60 m/s, temperature outside −60..60, cloud outside 0..100. | L2, L4 | `backend/tests/unit/test_risk.py`, `test_open_meteo.py` |
 | E5 | Weather API down, slow, 429, malformed, partial. | L4 | `backend/tests/unit/test_open_meteo.py` |
-| E6 | Cache older than 12 hours is never used; cached data is labelled `cache`. DynamoDB TTL deletion lags, so reads must check expiry themselves. | L4, L5 | `backend/tests/unit/test_caching_weather.py` (L4 boundary) |
+| E6 | Cache older than 12 hours is never used; cached data is labelled `cache`. DynamoDB TTL deletion lags, so reads must check expiry themselves. | L4, L5 | `test_caching_weather.py`, `test_dynamo_store.py`, `test_households_api.py` |
 | E7 | Replay fixture missing or invalid; replay never mixes with live. | L4, L9 | `backend/tests/unit/test_replay.py` (L4 loader) |
-| E8 | Coordinates outside the supported area (India bounding box 6–38 N, 68–98 E) are rejected; sea points rejected only if the provider returns no data. | L4, L5 | — |
+| E8 | Coordinates outside the supported area (India bounding box 6–38 N, 68–98 E) are rejected; sea points rejected only if the provider returns no data. | L4, L5 | `test_households_api.py` |
 | E9 | Warm nights: a warm location gets LOW and a calm "no cold risk tonight" message, with no alarmism and no livestock or heater advice. | L2, L10 | `backend/tests/unit/test_risk.py` (L2 flag) |
 | E10 | Multi-crop households: the most sensitive crop decides the level; per-crop lines are shown; no crops means no frost module but livestock and heater still work. | L2, L10 | `backend/tests/unit/test_risk.py` (L2) |
 | E11 | Boundary equality and rounding: compare unrounded values; round only for display; negative and decimal temperatures are spoken correctly in Hindi (no minus sign in spoken text). | L2, L3 | `backend/tests/unit/test_risk.py`, `test_numbers_hi.py` |
@@ -25,12 +25,12 @@ Source: `PROMPT.md` section 6. Every E-ID must have a test in its owning layer (
 | --- | --- | --- | --- |
 | E13 | Names: Devanagari, emoji, leading spaces, HTML or script strings, very long; stored as plain text, escaped on screen, never interpreted as SSML. | L3, L5, L6 | `backend/tests/unit/test_advice.py` (L3 sanitization) |
 | E14 | Bad requests: empty body, invalid JSON, wrong types, extra fields, oversize, unknown route, wrong method: all return the error model, never a 500. | L0 (contract), L1, L5 | `backend/tests/unit/test_health_api.py` (L0 resolver baseline) |
-| E15 | Malformed ids return 400 or 404, never 500; ids of other households are indistinguishable from unknown ids. | L5 | — |
-| E16 | Abuse: household creation, call generation and questions are throttled; demo households expire (TTL 14 days); per-household daily counters (calls 50, questions 30) return 429. | L5 | — |
+| E15 | Malformed ids return 400 or 404, never 500; ids of other households are indistinguishable from unknown ids. | L5 | `test_households_api.py` |
+| E16 | Abuse: household creation, call generation and questions are throttled; demo households expire (TTL 14 days); per-household daily counters (calls 50, questions 30) return 429. | L5 | `test_dynamo_store.py` (counters, TTL) |
 | E17 | CORS preflight works for the allowed origins only; S3 bucket CORS allows presigned POST from the allowed origin. | L1 | — |
 | E18 | Presigned POST misuse: wrong content type, oversize, expired, client-chosen key. | W4 | — |
 | E19 | Prompt injection through questions or transcripts; out-of-scope requests (doses, medicines). | W3, W4, W6 | — |
-| E20 | Logs contain no PII, speech, transcripts, or full coordinates; errors expose no internals. | L5, L11 | — |
+| E20 | Logs contain no PII, speech, transcripts, or full coordinates; errors expose no internals. | L5, L11 | `test_households_api.py` (caplog check) |
 
 ## Audio and voice
 
@@ -49,7 +49,7 @@ Source: `PROMPT.md` section 6. Every E-ID must have a test in its owning layer (
 | --- | --- | --- | --- |
 | E27 | Idempotency: double clicks, retries and scheduler re-delivery create exactly one call item. | L6, W5 | — |
 | E28 | Action state machine: done twice is a no-op; skipped after done is 409; unknown action is 404; an action id from another household is 404. | L8 | — |
-| E29 | DynamoDB: conditional-check failures handled, throttling retried, item size, manual TTL check on read. | L5 | — |
+| E29 | DynamoDB: conditional-check failures handled, throttling retried, item size, manual TTL check on read. | L5 | `test_dynamo_store.py` |
 | E30 | Cold start, Lambda timeout, and the 30-second API Gateway limit. | L1, L5, W4 | — |
 | E31 | Deploy edge cases: no hard-coded bucket names, account ids or regions; `CAPABILITY_IAM`; first deploy in a new account; arm64 wheels built in a container. | L0 (structure), L1 | `scripts/verify_rules.py` (L0 IAM scan hook) |
 

@@ -1,0 +1,83 @@
+"""Single-table Store port protocol and domain error for conditional/rate-limit outcomes."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Any, Protocol
+
+from hoarfrost.domain.households import HouseholdProfile
+from hoarfrost.ports.weather import CacheEntry
+
+
+class AlreadyExists(Exception):
+    """Raised when a conditional write fails because the item already exists."""
+
+
+class RateLimitExceeded(Exception):
+    """Raised when a per-household daily counter exceeds its configured cap."""
+
+
+class Store(Protocol):
+    """Persistence port for Hoarfrost's single DynamoDB table (all reads check TTL)."""
+
+    def create_household(self, profile: HouseholdProfile) -> None:
+        """Persist a new household profile and index entry conditionally (E29)."""
+        ...
+
+    def get_household(self, household_id: str, *, now: datetime) -> HouseholdProfile | None:
+        """Return household profile if present and not expired relative to ``now``."""
+        ...
+
+    def list_household_ids(self, *, now: datetime) -> list[str]:
+        """Return non-expired household ids from INDEX#HOUSEHOLDS."""
+        ...
+
+    def put_assessment(
+        self,
+        household_id: str,
+        anchor_date: date,
+        kind: str,
+        payload: dict[str, Any],
+        *,
+        ttl: int,
+        if_not_exists: bool = False,
+    ) -> None:
+        """Store an assessment snapshot under ``ASSESS#{anchor}#{kind}``."""
+        ...
+
+    def get_assessment(
+        self, household_id: str, anchor_date: date, kind: str, *, now: datetime
+    ) -> dict[str, Any] | None:
+        """Return an assessment snapshot if present and unexpired."""
+        ...
+
+    def get_weather_cache(
+        self, lat_rounded: float, lon_rounded: float, anchor_date: date, *, now: datetime
+    ) -> CacheEntry | None:
+        """Return cached weather entry if present and not expired (E6, R-5)."""
+        ...
+
+    def put_weather_cache(
+        self,
+        lat_rounded: float,
+        lon_rounded: float,
+        anchor_date: date,
+        entry: CacheEntry,
+        *,
+        ttl: int,
+    ) -> None:
+        """Persist a weather cache entry under ``CACHE#{lat},{lon} / FORECAST#{anchor}``."""
+        ...
+
+    def increment_daily_counter(
+        self,
+        household_id: str,
+        yyyymmdd: str,
+        name: str,
+        *,
+        limit: int,
+        ttl: int,
+        now: datetime,
+    ) -> int:
+        """Atomically increment a daily counter up to ``limit``; raises RateLimitExceeded."""
+        ...

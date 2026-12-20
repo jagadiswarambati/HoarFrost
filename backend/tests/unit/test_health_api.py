@@ -125,6 +125,7 @@ def test_openapi_spec_exists_and_matches_resolver_and_method_map() -> None:
     assert "get" in spec["paths"]["/health"]
     assert set(spec["paths"].keys()) == set(generated["paths"].keys())
     expected_methods = {
-        path: frozenset(m.upper() for m in ops) for path, ops in spec["paths"].items()
+        path.replace("{household_id}", "{id}"): frozenset(m.upper() for m in ops)
+        for path, ops in spec["paths"].items()
     }
     assert expected_methods == ALLOWED_METHODS_BY_PATH

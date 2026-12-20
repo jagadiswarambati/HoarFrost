@@ -9,7 +9,19 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from hoarfrost.domain.models import CropClass
 
-DEFAULT_THRESHOLDS_PATH = Path(__file__).resolve().parents[3] / "config" / "thresholds.json"
+
+def _resolve_thresholds_path() -> Path:
+    candidates = (
+        Path(__file__).resolve().parents[3] / "config" / "thresholds.json",
+        Path(__file__).resolve().parents[2] / "config" / "thresholds.json",
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return candidates[0]
+
+
+DEFAULT_THRESHOLDS_PATH = _resolve_thresholds_path()
 
 
 class ThresholdsConfig(BaseModel):
