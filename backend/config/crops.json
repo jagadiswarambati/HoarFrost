@@ -1,0 +1,96 @@
+{
+  "version": "1.0.0",
+  "reviewed": false,
+  "crops": [
+    {
+      "id": "potato",
+      "name_en": "Potato",
+      "name_hi": "आलू",
+      "reviewed": false,
+      "frost_class": "sensitive",
+      "notes_en": "Leaf foliage can be damaged quickly during clear, calm radiation-frost nights.",
+      "notes_hi": "साफ़ और शांत पाले वाली रातों में आलू की पत्तियों को नुकसान हो सकता है।",
+      "source": "https://www.fao.org/4/y7223e/y7223e00.htm"
+    },
+    {
+      "id": "tomato",
+      "name_en": "Tomato",
+      "name_hi": "टमाटर",
+      "reviewed": false,
+      "frost_class": "sensitive",
+      "notes_en": "Warm-season vegetable crop sensitive to both chilling and near-zero ground frost.",
+      "notes_hi": "गर्म मौसम की सब्ज़ी है और ठंड तथा पाले के प्रति अधिक संवेदनशील है।",
+      "source": "https://www.fao.org/4/y7223e/y7223e00.htm"
+    },
+    {
+      "id": "chilli",
+      "name_en": "Chilli",
+      "name_hi": "मिर्च",
+      "reviewed": false,
+      "frost_class": "sensitive",
+      "notes_en": "Tender foliage and flowers are easily stressed on cold nights near freezing.",
+      "notes_hi": "ठंडी रातों में कोमल पत्तियों और फूलों पर ठंड का असर पड़ सकता है।",
+      "source": "unreviewed"
+    },
+    {
+      "id": "brinjal",
+      "name_en": "Brinjal",
+      "name_hi": "बैंगन",
+      "reviewed": false,
+      "frost_class": "sensitive",
+      "notes_en": "Broad-leaf vegetable generally sensitive to sharp drops in night temperature.",
+      "notes_hi": "चौड़ी पत्ती वाली सब्ज़ी है जो रात के तेज़ गिरते तापमान से प्रभावित होती है।",
+      "source": "unreviewed"
+    },
+    {
+      "id": "maize",
+      "name_en": "Maize (winter)",
+      "name_hi": "मक्का (रबी)",
+      "reviewed": false,
+      "frost_class": "sensitive",
+      "notes_en": "Young seedlings can show cold injury when ground temperatures dip near zero.",
+      "notes_hi": "ज़मीन का तापमान शून्य के पास जाने पर छोटे पौधों को ठंड से नुकसान हो सकता है।",
+      "source": "unreviewed"
+    },
+    {
+      "id": "mustard",
+      "name_en": "Mustard",
+      "name_hi": "सरसों",
+      "reviewed": false,
+      "frost_class": "moderate",
+      "notes_en": "Tolerates mild cool nights better than tender vegetables, though flowering is vulnerable.",
+      "notes_hi": "हल्की ठंड सह सकती है, पर फूल आने के समय पाले से सावधानी ज़रूरी है।",
+      "source": "unreviewed"
+    },
+    {
+      "id": "peas",
+      "name_en": "Peas",
+      "name_hi": "मटर",
+      "reviewed": false,
+      "frost_class": "moderate",
+      "notes_en": "Cool-season legume with moderate cold tolerance; open flowers need care in hard frost.",
+      "notes_hi": "ठंडे मौसम की फसल है; तेज़ पाले में फूलों और फलियों को बचाव की ज़रूरत होती है।",
+      "source": "unreviewed"
+    },
+    {
+      "id": "chickpea",
+      "name_en": "Chickpea (gram)",
+      "name_hi": "चना",
+      "reviewed": false,
+      "frost_class": "moderate",
+      "notes_en": "Handles moderate winter chill during vegetative growth; flowering stage is more sensitive.",
+      "notes_hi": "बढ़वार में सामान्य ठंड सह लेता है, पर फूल आने के दौरान पाला नुकसान कर सकता है।",
+      "source": "unreviewed"
+    },
+    {
+      "id": "wheat",
+      "name_en": "Wheat",
+      "name_hi": "गेहूँ",
+      "reviewed": false,
+      "frost_class": "hardy",
+      "notes_en": "More tolerant of winter cold during vegetative stages than tender vegetable crops.",
+      "notes_hi": "सब्ज़ियों की तुलना में बढ़वार के समय सर्दी के प्रति अधिक सहनशील फसल है।",
+      "source": "https://www.fao.org/4/y7223e/y7223e00.htm"
+    }
+  ]
+}

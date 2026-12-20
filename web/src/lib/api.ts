@@ -235,6 +235,26 @@ export type AdvisorVerifyResponse =
       reason: string;
     };
 
+export interface CropSuggestionItem {
+  id: string;
+  name_en: string;
+  name_hi: string;
+  frost_class: "sensitive" | "moderate" | "hardy" | "unknown";
+  nights_at_or_below_threshold?: number;
+  threshold_c: number | null;
+  notes_en: string;
+  notes_hi: string;
+  source: string;
+  reviewed: boolean;
+}
+
+export interface CropSuggestionsResponse {
+  exposed: CropSuggestionItem[];
+  consider: CropSuggestionItem[];
+  basis: string;
+  disclaimer: string;
+}
+
 export const DEMO_HOUSEHOLD_PAYLOAD: HouseholdCreatePayload = {
   first_name: "Ramesh",
   language: "hi-IN",
@@ -383,4 +403,10 @@ export async function verifyAdvisorOutput(payload: {
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+export async function getCropSuggestions(householdId: string): Promise<CropSuggestionsResponse> {
+  return requestJson<CropSuggestionsResponse>(
+    `/households/${encodeURIComponent(householdId)}/suggestions`
+  );
 }

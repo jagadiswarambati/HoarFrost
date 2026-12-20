@@ -122,6 +122,20 @@ def classify_intent(question: str) -> str:
         return "heater"
     if any(k in q for k in ("cover", "mulch", "straw", "polythene", "ढक", "पुआल", "पॉलीथीन")):
         return "cover"
+    if any(
+        k in q
+        for k in (
+            "grow instead",
+            "alternative",
+            "other crop",
+            "hardier",
+            "replace crop",
+            "दूसरी फसल",
+            "कौन सी फसल",
+            "बदल",
+        )
+    ):
+        return "crop_switch"
     return "general"
 
 
@@ -293,9 +307,34 @@ def build_deterministic_fallback(
     modules: Sequence[ModuleResult],
     lang: str,
     catalog: AdviceCatalog | None = None,
+    consider_crops: Sequence[tuple[str, str, str]] = (),
 ) -> str:
     """Return a deterministic rules-based answer grounded in advice.json and assessment facts."""
     _ = catalog if catalog is not None else load_advice()
+    if intent == "crop_switch":
+        if not consider_crops:
+            if lang == "hi":
+                return (
+                    "आपकी वर्तमान फसलों की तुलना में सूची में कोई अधिक सहनशील विकल्प नहीं है। "
+                    "शैक्षिक जानकारी है — अपने स्थानीय KVK या कृषि विभाग से पुष्टि करें।"
+                )
+            return (
+                "No hardier crop classes are listed beyond your current crop class. "
+                "Educational. Confirm with your local KVK or agriculture department."
+            )
+        labels = ", ".join(
+            f"{name_hi if lang == 'hi' else name_en} ({cls})"
+            for name_en, name_hi, cls in consider_crops
+        )
+        if lang == "hi":
+            return (
+                f"स्थानीय सूची में अधिक ठंड-सहनशील विकल्प: {labels}। "
+                "यह केवल शैक्षिक जानकारी है — बुवाई से पहले अपने स्थानीय KVK या कृषि विभाग से पुष्टि करें।"
+            )
+        return (
+            f"Hardier crop classes in the local catalog to consider: {labels}. "
+            "Educational. Confirm with your local KVK or agriculture department."
+        )
     if assessment.level == RiskLevel.INSUFFICIENT_DATA:
         if lang == "hi":
             return (

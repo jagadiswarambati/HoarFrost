@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { CropSuggestionsCard } from "@/components/CropSuggestionsCard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -23,9 +24,11 @@ import {
   ApiError,
   DEMO_HOUSEHOLD_PAYLOAD,
   createHousehold,
+  getCropSuggestions,
   getHousehold,
   getTonight,
   type AdvisorFacts,
+  type CropSuggestionsResponse,
   type HouseholdProfile,
 } from "@/lib/api";
 
@@ -38,8 +41,18 @@ interface ChatMessage {
 }
 
 const SUGGESTIONS: Record<AdvisorLang, readonly string[]> = {
-  en: ["Should I irrigate tonight?", "Is the calf safe?", "What should I cover?"],
-  hi: ["क्या आज रात सिंचाई करूँ?", "क्या बछड़ा सुरक्षित है?", "मुझे क्या ढकना चाहिए?"],
+  en: [
+    "Should I irrigate tonight?",
+    "Is the calf safe?",
+    "What should I cover?",
+    "What should I grow instead?",
+  ],
+  hi: [
+    "क्या आज रात सिंचाई करूँ?",
+    "क्या बछड़ा सुरक्षित है?",
+    "मुझे क्या ढकना चाहिए?",
+    "बदले में कौन सी फसल उगाऊँ?",
+  ],
 };
 
 export function AdvisorClient() {
@@ -50,6 +63,7 @@ export function AdvisorClient() {
 
   const [profile, setProfile] = useState<HouseholdProfile | null>(null);
   const [factsLine, setFactsLine] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<CropSuggestionsResponse | null>(null);
   const [latestFacts, setLatestFacts] = useState<AdvisorFacts | null>(null);
   const [loadingInit, setLoadingInit] = useState(false);
 
@@ -79,12 +93,14 @@ export function AdvisorClient() {
     async function loadMeta() {
       setLoadingInit(true);
       try {
-        const [prof, tonight] = await Promise.all([
+        const [prof, tonight, sugg] = await Promise.all([
           getHousehold(householdId!),
           getTonight(householdId!, scenario),
+          getCropSuggestions(householdId!).catch(() => null),
         ]);
         if (cancelled) return;
         setProfile(prof);
+        setSuggestions(sugg);
         const a = tonight.assessment;
         const parts: string[] = [`risk level ${a.level}`];
         if (a.t_2m_c !== null) parts.push(`tonight's minimum ${a.t_2m_c.toFixed(1)} °C`);
@@ -494,6 +510,8 @@ export function AdvisorClient() {
               )}
             </div>
           </section>
+
+          <CropSuggestionsCard data={suggestions} />
         </div>
       )}
     </div>

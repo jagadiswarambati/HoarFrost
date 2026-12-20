@@ -1332,6 +1332,40 @@ code {
   background: var(--night-900);
 }
 
+/* Crop Suggestions F5 */
+.suggestions-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--sp-16);
+}
+
+.sub-heading {
+  font-size: var(--fs-16);
+  font-weight: 700;
+  margin: 0 0 var(--sp-8);
+}
+
+.suggestions-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--sp-8);
+}
+
+.suggestion-item {
+  background: var(--night-900);
+  border: 1px solid var(--night-700);
+  border-radius: var(--radius-ctrl);
+  padding: var(--sp-12);
+}
+
+.text-link {
+  color: var(--frost);
+  text-decoration: underline;
+  font-weight: 600;
+}
+
 /* Mobile NavBar disclosure */
 @media (max-width: 640px) {
   .menu-toggle {

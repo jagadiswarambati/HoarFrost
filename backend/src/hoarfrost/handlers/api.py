@@ -50,8 +50,10 @@ from hoarfrost.domain.advice import (
     render_call,
 )
 from hoarfrost.domain.config import load_thresholds
+from hoarfrost.domain.crops import compute_crop_suggestions, load_crops
 from hoarfrost.domain.errors import NotFound, UpstreamUnavailable
 from hoarfrost.domain.history import (
+    HistoryResponse,
     build_history_response,
     history_anchor_dates,
     parse_history_days,
@@ -107,6 +109,7 @@ ALLOWED_METHODS_BY_PATH: dict[str, frozenset[str]] = {
     "/households": frozenset({"POST"}),
     "/households/{id}": frozenset({"GET"}),
     "/households/{id}/history": frozenset({"GET"}),
+    "/households/{id}/suggestions": frozenset({"GET"}),
     "/tonight/{id}": frozenset({"GET"}),
     "/calls/{id}/run": frozenset({"POST"}),
     "/actions/{id}/{action_id}/confirm": frozenset({"POST"}),
@@ -341,6 +344,8 @@ def _match_allowed_methods(path: str) -> frozenset[str] | None:
         return ALLOWED_METHODS_BY_PATH.get(f"/{parts[0]}/{{id}}")
     if len(parts) == 3 and parts[0] == "households" and parts[2] == "history":
         return ALLOWED_METHODS_BY_PATH.get("/households/{id}/history")
+    if len(parts) == 3 and parts[0] == "households" and parts[2] == "suggestions":
+        return ALLOWED_METHODS_BY_PATH.get("/households/{id}/suggestions")
     if len(parts) == 3 and parts[0] == "calls" and parts[2] == "run":
         return ALLOWED_METHODS_BY_PATH.get("/calls/{id}/run")
     if len(parts) == 4 and parts[0] == "actions" and parts[3] == "confirm":
@@ -523,39 +528,13 @@ def _slice_window_points(points: tuple[HourlyPoint, ...], anchor: date) -> tuple
     return tuple(p for p in points if win_start <= p.time.astimezone(IST) < win_end)
 
 
-@app.get("/households/<household_id>/history")
-def get_household_history(household_id: str) -> Response[dict[str, Any]]:
-    """Return past nights mixing unexpired stored assessments and recomputed weather (F3)."""
-    try:
-        hh_id = parse_household_id(household_id)
-    except ValueError:
-        return _error_response(400, "invalid_input", "Malformed household id.")
-
-    raw_days = app.current_event.get_query_string_value(name="days")
-    try:
-        days = parse_history_days(raw_days)
-    except ValueError:
-        return _error_response(400, "invalid_input", "Query param 'days' must be an integer 1..30.")
-
-    now = _CLOCK.now()
-    store = _get_store()
-    profile = store.get_household(hh_id, now=now)
-    if profile is None:
-        return _error_response(404, "not_found", "Household not found.")
-
-    yyyymmdd = now.astimezone(IST).strftime("%Y%m%d")
-    try:
-        store.increment_daily_counter(
-            hh_id,
-            yyyymmdd,
-            "history",
-            limit=DAILY_CAPS["history"],
-            ttl=int((now + COUNTER_TTL).timestamp()),
-            now=now,
-        )
-    except RateLimitExceeded:
-        return _error_response(429, "rate_limited", "Daily history limit reached.")
-
+def _compute_history(
+    profile: HouseholdProfile,
+    store: Store,
+    now: datetime,
+    days: int,
+) -> tuple[HistoryResponse, bool]:
+    hh_id = profile.household_id
     anchor_dates = history_anchor_dates(night_anchor_date(now), days)
     stored_assessments: dict[date, dict[str, Any]] = {}
     actions_by_date: dict[date, list[dict[str, Any]]] = {}
@@ -626,6 +605,43 @@ def get_household_history(household_id: str) -> Response[dict[str, Any]]:
         config=load_thresholds(),
         weather_unavailable=weather_unavailable,
     )
+    return resp, weather_unavailable
+
+
+@app.get("/households/<household_id>/history")
+def get_household_history(household_id: str) -> Response[dict[str, Any]]:
+    """Return past nights mixing unexpired stored assessments and recomputed weather (F3)."""
+    try:
+        hh_id = parse_household_id(household_id)
+    except ValueError:
+        return _error_response(400, "invalid_input", "Malformed household id.")
+
+    raw_days = app.current_event.get_query_string_value(name="days")
+    try:
+        days = parse_history_days(raw_days)
+    except ValueError:
+        return _error_response(400, "invalid_input", "Query param 'days' must be an integer 1..30.")
+
+    now = _CLOCK.now()
+    store = _get_store()
+    profile = store.get_household(hh_id, now=now)
+    if profile is None:
+        return _error_response(404, "not_found", "Household not found.")
+
+    yyyymmdd = now.astimezone(IST).strftime("%Y%m%d")
+    try:
+        store.increment_daily_counter(
+            hh_id,
+            yyyymmdd,
+            "history",
+            limit=DAILY_CAPS["history"],
+            ttl=int((now + COUNTER_TTL).timestamp()),
+            now=now,
+        )
+    except RateLimitExceeded:
+        return _error_response(429, "rate_limited", "Daily history limit reached.")
+
+    resp, weather_unavailable = _compute_history(profile, store, now, days)
     recomputed_count = sum(1 for n in resp.nights if n.data_source == "recomputed")
     metrics.add_metric(name="HistoryRequests", unit=MetricUnit.Count, value=1)
     logger.info(
@@ -640,6 +656,52 @@ def get_household_history(household_id: str) -> Response[dict[str, Any]]:
         },
     )
     return _json_response(200, resp.model_dump(mode="json"))
+
+
+@app.get("/households/<household_id>/suggestions")
+def get_household_suggestions(household_id: str) -> Response[dict[str, Any]]:
+    """Return deterministic crop exposure ranking and hardier options from crops.json (F5)."""
+    try:
+        hh_id = parse_household_id(household_id)
+    except ValueError:
+        return _error_response(400, "invalid_input", "Malformed household id.")
+
+    now = _CLOCK.now()
+    store = _get_store()
+    profile = store.get_household(hh_id, now=now)
+    if profile is None:
+        return _error_response(404, "not_found", "Household not found.")
+
+    yyyymmdd = now.astimezone(IST).strftime("%Y%m%d")
+    try:
+        store.increment_daily_counter(
+            hh_id,
+            yyyymmdd,
+            "suggestions",
+            limit=DAILY_CAPS["suggestions"],
+            ttl=int((now + COUNTER_TTL).timestamp()),
+            now=now,
+        )
+    except RateLimitExceeded:
+        return _error_response(429, "rate_limited", "Daily suggestions limit reached.")
+
+    history_resp, _ = _compute_history(profile, store, now, 14)
+    suggestions = compute_crop_suggestions(
+        household_crops=[c.value for c in profile.crops],
+        nights=history_resp.nights,
+        config=load_thresholds(),
+        catalog=load_crops(),
+    )
+    logger.info(
+        "Crop suggestions computed",
+        extra={
+            "request_id": _request_id(),
+            "hh_ref": hash_household_ref(hh_id),
+            "exposed_count": len(suggestions.exposed),
+            "consider_count": len(suggestions.consider),
+        },
+    )
+    return _json_response(200, suggestions.model_dump(mode="json"))
 
 
 @app.get("/tonight/<household_id>")
@@ -1258,12 +1320,25 @@ def advisor_context() -> Response[dict[str, Any]]:
         )
         or "no actions"
     )
+    crop_suggestions = compute_crop_suggestions(
+        household_crops=[c.value for c in profile.crops],
+        nights=(),
+        config=load_thresholds(),
+        catalog=load_crops(),
+    )
+    consider_tuples = [
+        (c.name_en, c.name_hi, c.frost_class.value) for c in crop_suggestions.consider
+    ]
+    crop_shortlist_summary = ", ".join(
+        f"{c.name_en} ({c.frost_class.value})" for c in crop_suggestions.consider
+    )
     rules_answer = build_deterministic_fallback(
         intent=intent,
         assessment=assessment,
         modules=active_modules,
         lang=req.lang,
         catalog=load_advice(),
+        consider_crops=consider_tuples,
     )
     context_id = str(uuid4())
     store.put_advisor_ctx(
@@ -1298,6 +1373,7 @@ def advisor_context() -> Response[dict[str, Any]]:
                 allowed_action_ids=allowed_action_ids,
                 allowed_numbers=allowed_numbers,
                 actions_summary=actions_summary,
+                crop_shortlist_summary=crop_shortlist_summary,
             ),
             "user_message": build_user_message(question),
             "facts": facts.model_dump(mode="json"),
@@ -1372,12 +1448,21 @@ def advisor_verify() -> Response[dict[str, Any]]:
         )
 
     reason = outcome.reason or "verification_failed"
+    crop_suggestions = compute_crop_suggestions(
+        household_crops=[c.value for c in profile.crops],
+        nights=(),
+        config=load_thresholds(),
+        catalog=load_crops(),
+    )
     fallback_text = build_deterministic_fallback(
         intent=intent,
         assessment=assessment,
         modules=active_modules,
         lang=lang,
         catalog=load_advice(),
+        consider_crops=[
+            (c.name_en, c.name_hi, c.frost_class.value) for c in crop_suggestions.consider
+        ],
     )
     metrics.add_dimension(name="reason", value=reason)
     metrics.add_metric(name="AdvisorRejected", unit=MetricUnit.Count, value=1)

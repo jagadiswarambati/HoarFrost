@@ -215,6 +215,18 @@
   - Bundle size: `/advisor/` route-own JS is `6.5 KB` gzip (well under `120 KB` FR-14 cap).
   - Note: H2 Amplify Hosting web deploy remains blocked by account app quota (`LimitExceededException`); backend deployed to `ap-south-1`. Cloud Bedrock (W6) is not built, so only `rules` and `ollama` providers ship.
 
+### F5 — Crop suggestions and advisor shortlist (2026-12-20)
+
+- **Role:** AWS Serverless Developer (configuration-driven rules, schema validation; Reliability & Security).
+- **What now exists:**
+  - `backend/config/crops.json`: 9 cold-season Indian crops (`potato`, `tomato`, `chilli`, `brinjal`, `maize`, `mustard`, `peas`, `chickpea`, `wheat`), all flagged `reviewed: false`. Verified FAO URL (`https://www.fao.org/4/y7223e/y7223e00.htm`) cited for `potato`, `tomato`, `wheat`; remaining 6 honestly marked `source: "unreviewed"` (`E66`). Zero doses or product names (`FR-11`).
+  - `backend/src/hoarfrost/domain/crops.py`: Pydantic-validated `load_crops()` and deterministic `compute_crop_suggestions()` supporting both `CropClass` values and specific crop IDs, ranking exposed crops by recent nights at/below threshold, shortlisting strictly hardier classes from `crops.json`, and returning a friendly generic `"unreviewed"` entry for unknown crops (`E68`).
+  - `backend/src/hoarfrost/handlers/api.py`: refactored `_compute_history()` so `GET /households/{id}/suggestions` reuses F3's 14-night history logic with zero duplication (`suggestions` daily cap `60`). Wired `consider` shortlist into `POST /advisor/context` and `POST /advisor/verify` plus `crop_switch` intent in `domain/verify.py` and `prompts/advisor_v1.py`.
+  - `template.yaml`, `docs/contracts.md` (§10), `docs/openapi.json`, `web/src/api/schema.d.ts`, `ARCHITECTURE.md` + SVGs updated (`E36` drift guard green).
+  - `web/src/components/CropSuggestionsCard.tsx`: two lists (exposed & hardier classes), class chips, source link or `"unreviewed"` chip, basis sentence, and KVK disclaimer; mounted on `/tonight/` (non-blocking fetch) and `/advisor/` (plus `"What should I grow instead?"` EN/HI chips).
+  - Tests: `backend/tests/unit/test_crops_suggestions.py`, `CropSuggestionsCard.test.tsx`, smoke step `S19`.
+
+
 
 
 

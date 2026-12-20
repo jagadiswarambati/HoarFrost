@@ -24,6 +24,7 @@ DAILY_CAPS: dict[str, int] = {
     "calls": 50,
     "questions": 30,
     "history": 60,
+    "suggestions": 60,
 }
 
 

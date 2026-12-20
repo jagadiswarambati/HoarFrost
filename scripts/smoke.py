@@ -646,6 +646,37 @@ def step_s18_advisor(api_url: str | None) -> str:
     return f"ctx ok, good=verified, bad=fallback({bad_body.get('reason')})"
 
 
+@register(
+    "S19",
+    "suggestions for demo household return exposed/consider entries and KVK disclaimer",
+    requires_live=True,
+)
+def step_s19_suggestions(api_url: str | None) -> str:
+    assert api_url is not None
+    base = api_url.rstrip("/")
+    hh_id = _STATE.get("household_id")
+    if not hh_id:
+        st, _, created = _http_request(
+            f"{base}/households", method="POST", body=json.dumps(DEMO_PROFILE)
+        )
+        if st != 201:
+            raise AssertionError(f"S19 helper create failed: {st} {created}")
+        hh_id = str(created["household_id"])
+        _STATE["household_id"] = hh_id
+
+    st_ok, _, body = _http_request(f"{base}/households/{hh_id}/suggestions", method="GET")
+    if st_ok != 200:
+        raise AssertionError(f"S19 expected 200, got {st_ok}: {body}")
+    exposed = body.get("exposed") or []
+    consider = body.get("consider") or []
+    disclaimer = str(body.get("disclaimer") or "")
+    if not exposed and not consider:
+        raise AssertionError(f"S19 expected at least one entry: {body}")
+    if "kvk" not in disclaimer.lower():
+        raise AssertionError(f"S19 missing KVK disclaimer: {disclaimer!r}")
+    return f"exposed={len(exposed)} consider={len(consider)} disclaimer ok"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the Hoarfrost smoke ladder.")
     parser.add_argument("--api", default=None, help="Base URL of the deployed HTTP API")

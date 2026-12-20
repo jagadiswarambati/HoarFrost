@@ -430,6 +430,47 @@
         "summary": "GET /households/{household_id}/history"
       }
     },
+    "/households/{household_id}/suggestions": {
+      "get": {
+        "operationId": "get_household_suggestions_households__household_id__suggestions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "household_id",
+            "required": true,
+            "schema": {
+              "title": "Household Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Return",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "GET /households/{household_id}/suggestions"
+      }
+    },
     "/scenarios": {
       "get": {
         "operationId": "list_scenarios_scenarios_get",

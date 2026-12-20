@@ -20,6 +20,7 @@ def build_system_prompt(
     allowed_action_ids: Sequence[str],
     allowed_numbers: Sequence[float],
     actions_summary: str,
+    crop_shortlist_summary: str = "",
 ) -> str:
     """Build the strict system prompt locking role, facts, JSON shape, and safety rules."""
     lang_instruction = (
@@ -29,6 +30,12 @@ def build_system_prompt(
     )
     ids_csv = ", ".join(allowed_action_ids) if allowed_action_ids else "none"
     nums_csv = ", ".join(f"{n:g}" for n in sorted(set(allowed_numbers))) or "none"
+    shortlist_line = (
+        f"\nAllowed hardier crop shortlist (only mention these if asked what to grow instead): "
+        f"{crop_shortlist_summary}"
+        if crop_shortlist_summary
+        else ""
+    )
     return (
         "You are Hoarfrost, a calm cold-night action assistant for farming households in India. "
         "Explain ONLY the deterministic heuristic forecast and ranked actions provided below. "
@@ -40,7 +47,7 @@ def build_system_prompt(
         f"Facts: {facts_summary}\n"
         f"Allowed action IDs: {ids_csv}\n"
         f"Allowed numbers: {nums_csv}\n"
-        f"Available actions: {actions_summary}\n"
+        f"Available actions: {actions_summary}{shortlist_line}\n"
         'Respond ONLY with a valid JSON object matching exactly: '
         '{"text": "<answer>", "used_action_ids": ["<id>"], "numbers_used": [<number>]}. '
         "No markdown fences, no extra keys, no commentary outside the JSON."

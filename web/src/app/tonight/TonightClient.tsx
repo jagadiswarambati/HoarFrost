@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { CallPlayer } from "@/components/CallPlayer";
+import { CropSuggestionsCard } from "@/components/CropSuggestionsCard";
 import { ModuleCard } from "@/components/ModuleCard";
 import { NightChart } from "@/components/NightChart";
 import { ProfileCard } from "@/components/ProfileCard";
@@ -20,9 +21,11 @@ import {
   ApiError,
   DEMO_HOUSEHOLD_PAYLOAD,
   createHousehold,
+  getCropSuggestions,
   getHousehold,
   getTonight,
   listScenarios,
+  type CropSuggestionsResponse,
   type HouseholdProfile,
   type ScenarioInfo,
   type TonightResponse,
@@ -40,6 +43,7 @@ export function TonightClient() {
   const [scenarios, setScenarios] = useState<ScenarioInfo[]>([]);
   const [profile, setProfile] = useState<HouseholdProfile | null>(null);
   const [tonight, setTonight] = useState<TonightResponse | null>(null);
+  const [suggestions, setSuggestions] = useState<CropSuggestionsResponse | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [error, setError] = useState<{ status: number; message: string; requestId: string } | null>(
@@ -77,6 +81,21 @@ export function TonightClient() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!householdId) return;
+    let active = true;
+    getCropSuggestions(householdId)
+      .then((res) => {
+        if (active) setSuggestions(res);
+      })
+      .catch(() => {
+        // Optional card: keep /tonight/ working if suggestions fail.
+      });
+    return () => {
+      active = false;
+    };
+  }, [householdId]);
 
   useEffect(() => {
     if (!householdId) {
@@ -347,6 +366,8 @@ export function TonightClient() {
             scenario={selectedScenario}
             kind={selectedKind}
           />
+
+          <CropSuggestionsCard data={suggestions} />
 
           <ProfileCard profile={profile} />
         </>

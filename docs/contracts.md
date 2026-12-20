@@ -193,3 +193,17 @@ All variables are listed in `.env.example` (names only). No secrets live in the 
     - Accepted: `{"verified": true, "text": "...", "used_action_ids": [...]}`
     - Rejected: `{"verified": false, "fallback_text": "...", "reason": "..."}`
   - Rejection checks: strict JSON (`{"text", "used_action_ids", "numbers_used"}`), non-empty text `<= 600` chars, action IDs subset of allowed set, numbers subset of allowed set (checked in both `numbers_used` and `text`), banned terms (doses, pesticide/medicine/product words, `ml`/`mg`/`kg`/etc.), and mostly Devanagari when `lang == "hi"`.
+
+---
+
+## 10. Crop suggestions contract (F5, FR-11, E66–E68)
+
+- **Route:** `GET /households/{id}/suggestions`
+- **Rate limit:** Per-household daily counter `suggestions` (60 requests/day; `429 rate_limited`).
+- **Source of truth:** `backend/config/crops.json` (schema-validated at load; `>= 8` crops; `source` is an `https://` URL or literal `"unreviewed"`).
+- **Response (`200 OK`):**
+  - `exposed[]`: household crops ranked descending by recent nights at or below their threshold (last 14 nights via the same history computation as F3). Unknown crops return a friendly generic `"unreviewed"` entry (E68).
+  - `consider[]`: hardier crop classes sourced **only** from `crops.json` (strictly hardier than the household's least-hardy crop class).
+  - `basis`: human-readable basis string (e.g. `"14 nights (model weather data, recomputed with the same rules, not sensor readings)"`).
+  - `disclaimer`: `"Educational. Confirm with your local KVK or agriculture department."`
+- **Advisor integration:** `POST /advisor/context` includes the `consider` crop shortlist as allowed facts so `"what should I grow instead?"` answers strictly from `crops.json`.
