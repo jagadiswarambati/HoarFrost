@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from aws_lambda_powertools.utilities.typing import LambdaContext
 from hoarfrost.adapters.memory_store import MemoryStore
 from hoarfrost.domain.config import load_thresholds
 from hoarfrost.domain.crops import (
@@ -31,11 +32,11 @@ class _FixedClock:
         return self._now
 
 
-class _FakeLambdaContext:
-    function_name = "hoarfrost-test"
-    memory_limit_in_mb = 512
-    invoked_function_arn = "arn:aws:lambda:ap-south-1:000000000000:function:test"
-    aws_request_id = "ctx-req-sugg"
+class _FakeLambdaContext(LambdaContext):
+    _function_name = "hoarfrost-test"
+    _memory_limit_in_mb = 512
+    _invoked_function_arn = "arn:aws:lambda:ap-south-1:000000000000:function:test"
+    _aws_request_id = "ctx-req-sugg"
 
 
 def _make_event(method: str, path: str, *, body: dict[str, Any] | None = None) -> dict[str, Any]:

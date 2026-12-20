@@ -6,6 +6,7 @@ import json
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from aws_lambda_powertools.utilities.typing import LambdaContext
 from hoarfrost.adapters.memory_store import MemoryStore
 from hoarfrost.domain.config import load_thresholds
 from hoarfrost.domain.errors import UpstreamUnavailable
@@ -31,11 +32,11 @@ class _FixedClock:
         return self._now
 
 
-class _FakeLambdaContext:
-    function_name = "hoarfrost-test"
-    memory_limit_in_mb = 512
-    invoked_function_arn = "arn:aws:lambda:ap-south-1:000000000000:function:test"
-    aws_request_id = "ctx-req-history"
+class _FakeLambdaContext(LambdaContext):
+    _function_name = "hoarfrost-test"
+    _memory_limit_in_mb = 512
+    _invoked_function_arn = "arn:aws:lambda:ap-south-1:000000000000:function:test"
+    _aws_request_id = "ctx-req-history"
 
 
 def _make_event(
@@ -391,4 +392,3 @@ def test_open_meteo_fetch_past_hourly_params_and_clamping() -> None:
 
     provider.fetch_past_hourly(28.3, 74.96, past_days=500)
     assert "past_days=92" in captured_urls[1]
-

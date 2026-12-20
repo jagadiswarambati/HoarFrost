@@ -48,7 +48,7 @@ def build_system_prompt(
         f"Allowed action IDs: {ids_csv}\n"
         f"Allowed numbers: {nums_csv}\n"
         f"Available actions: {actions_summary}{shortlist_line}\n"
-        'Respond ONLY with a valid JSON object matching exactly: '
+        "Respond ONLY with a valid JSON object matching exactly: "
         '{"text": "<answer>", "used_action_ids": ["<id>"], "numbers_used": [<number>]}. '
         "No markdown fences, no extra keys, no commentary outside the JSON."
     )

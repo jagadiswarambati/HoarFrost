@@ -50,5 +50,7 @@ jobs:
           git diff --exit-code docs/openapi.json web/src/api/schema.d.ts
       - name: Rules verification
         run: backend/.venv/bin/python scripts/verify_rules.py
+      - name: Contrast check
+        run: backend/.venv/bin/python scripts/contrast_check.py
       - name: Smoke ladder (offline)
         run: backend/.venv/bin/python scripts/smoke.py --skip-live

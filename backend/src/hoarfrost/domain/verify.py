@@ -376,11 +376,7 @@ def build_deterministic_fallback(
 
     if intent == "heater" and "heater" in by_module:
         lines = " ".join(by_module["heater"])
-        return (
-            f"हीटर सुरक्षा सलाह: {lines}"
-            if lang == "hi"
-            else f"Heater safety guidance: {lines}"
-        )
+        return f"हीटर सुरक्षा सलाह: {lines}" if lang == "hi" else f"Heater safety guidance: {lines}"
 
     if intent in {"irrigate", "cover"} and "frost" in by_module:
         lines = " ".join(by_module["frost"])

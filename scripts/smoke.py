@@ -636,11 +636,7 @@ def step_s18_advisor(api_url: str | None) -> str:
             }
         ),
     )
-    if (
-        st_bad != 200
-        or bad_body.get("verified") is not False
-        or not bad_body.get("fallback_text")
-    ):
+    if st_bad != 200 or bad_body.get("verified") is not False or not bad_body.get("fallback_text"):
         raise AssertionError(f"S18 bad verify failed: {st_bad} {bad_body}")
 
     return f"ctx ok, good=verified, bad=fallback({bad_body.get('reason')})"

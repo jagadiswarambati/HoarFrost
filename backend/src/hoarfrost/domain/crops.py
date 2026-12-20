@@ -220,11 +220,7 @@ def compute_crop_suggestions(
             )
 
     def _exposed_sort_key(item: ExposedCropSuggestion) -> tuple[int, int, str]:
-        rank = (
-            _CLASS_RANK[item.frost_class]
-            if isinstance(item.frost_class, CropClass)
-            else 9
-        )
+        rank = _CLASS_RANK[item.frost_class] if isinstance(item.frost_class, CropClass) else 9
         return (-item.nights_at_or_below_threshold, rank, item.id)
 
     exposed_sorted = sorted(exposed_entries.values(), key=_exposed_sort_key)

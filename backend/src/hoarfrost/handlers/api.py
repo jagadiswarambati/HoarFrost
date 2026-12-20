@@ -1315,9 +1315,7 @@ def advisor_context() -> Response[dict[str, Any]]:
     allowed_action_ids = [a.id for a in all_actions]
     allowed_numbers = extract_allowed_numbers(assessment, active_modules)
     actions_summary = (
-        "; ".join(
-            f"{a.id}: {a.text_hi if req.lang == 'hi' else a.text_en}" for a in all_actions
-        )
+        "; ".join(f"{a.id}: {a.text_hi if req.lang == 'hi' else a.text_en}" for a in all_actions)
         or "no actions"
     )
     crop_suggestions = compute_crop_suggestions(
