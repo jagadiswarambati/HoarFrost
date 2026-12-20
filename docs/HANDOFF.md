@@ -44,3 +44,16 @@
 - **Verification:** 53 pytest tests passing, `domain/` coverage 99%+ (`TOTAL` 95.70%), `mypy --strict` clean on `domain/` and `ports/`, `make check` green, `smoke.py --skip-live` green.
 - **Note:** Pre-existing uncommitted L1 files remain unstaged in the working tree; L2 commits only L2 files.
 
+### L3 — Domain: advice and Hindi call copy (2026-12-20)
+
+- **Role:** AWS Serverless Developer (localisation & accessibility focus; Reliability & Operational Excellence).
+- **What now exists:**
+  - `backend/config/advice.json`: `version: "1.0.0"`, `reviewed_by: null`, 3 cited FAO-sourced frost actions (`frost_light_irrigation`, `frost_cover_seedlings`, `frost_prepare_covers`). No smoke/burning advice. Schema supports `module` in `{"frost", "livestock", "heater"}` for L10.
+  - `backend/config/banned_terms.json`: Hindi and English banned terms (doses, pesticides, fertilisers, medicines, smoke/burning).
+  - `backend/src/hoarfrost/domain/numbers_hi.py`: `round_temp_for_speech(temp_c)` (half away from zero) and `format_temp_hi(temp_c)` (Devanagari speech phrasing; zero `-`, `−`, or `°`).
+  - `backend/src/hoarfrost/i18n/hi.py` and `en.py`: paired Hindi and English call templates for HIGH, WATCH, LOW (cool), warm night (`cold_risk=False`), and `INSUFFICIENT_DATA`, plus 10 PM re-check line.
+  - `backend/src/hoarfrost/domain/advice.py`: `ActionItem`, `AdviceCatalog`, `HouseholdContext`, `CallScript`, `load_advice()`, `sanitize_name()` (strips control chars and `<`, `>`, `&`, collapses spaces, caps at 40 chars), `select_actions(module, level)`, `render_call(assessment, household, kind)` (`<= 3` sentences, `<= 320` Hindi chars, `simulated=True`, `hindi_reviewed=False`).
+  - Tests: `backend/tests/unit/test_numbers_hi.py`, `test_advice.py`.
+- **Verification:** 69 pytest tests passing, `TOTAL` coverage 96.61% (`numbers_hi` 100%, `advice` 98%, `i18n` 100%), `mypy --strict` clean on `domain/` & `ports/`.
+- **Open item (Human Gate H4):** Fluent Hindi speaker must review `backend/config/advice.json` and `i18n/hi.py`, then set `reviewed_by`.
+

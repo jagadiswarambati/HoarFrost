@@ -1,0 +1,41 @@
+{
+  "version": "1.0.0",
+  "description": "Terms forbidden in Hoarfrost advice, call scripts, and future LLM output (RULES.md H-5, H-6, L-2).",
+  "terms_en": [
+    "mg",
+    "ml",
+    "dose",
+    "dosage",
+    "pesticide",
+    "insecticide",
+    "fungicide",
+    "herbicide",
+    "fertiliser",
+    "fertilizer",
+    "urea",
+    "antibiotic",
+    "vaccine",
+    "injection",
+    "tablet",
+    "medicine",
+    "smoke",
+    "bonfire",
+    "burn"
+  ],
+  "terms_hi": [
+    "कीटनाशक",
+    "दवा",
+    "दवाई",
+    "खुराक",
+    "उर्वरक",
+    "यूरिया",
+    "खाद",
+    "टीका",
+    "इंजेक्शन",
+    "गोली",
+    "धुआँ",
+    "धुआं",
+    "धुएँ",
+    "अलाव"
+  ]
+}

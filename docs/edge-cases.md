@@ -16,14 +16,14 @@ Source: `PROMPT.md` section 6. Every E-ID must have a test in its owning layer (
 | E8 | Coordinates outside the supported area (India bounding box 6–38 N, 68–98 E) are rejected; sea points rejected only if the provider returns no data. | L4, L5 | — |
 | E9 | Warm nights: a warm location gets LOW and a calm "no cold risk tonight" message, with no alarmism and no livestock or heater advice. | L2, L10 | `backend/tests/unit/test_risk.py` (L2 flag) |
 | E10 | Multi-crop households: the most sensitive crop decides the level; per-crop lines are shown; no crops means no frost module but livestock and heater still work. | L2, L10 | `backend/tests/unit/test_risk.py` (L2) |
-| E11 | Boundary equality and rounding: compare unrounded values; round only for display; negative and decimal temperatures are spoken correctly in Hindi (no minus sign in spoken text). | L2, L3 | `backend/tests/unit/test_risk.py` (L2 unrounded boundaries) |
+| E11 | Boundary equality and rounding: compare unrounded values; round only for display; negative and decimal temperatures are spoken correctly in Hindi (no minus sign in spoken text). | L2, L3 | `backend/tests/unit/test_risk.py`, `test_numbers_hi.py` |
 | E12 | Field position adjustment (`low_lying` makes the estimate colder by a bounded config amount) is bounded and tested. | L2 | `backend/tests/unit/test_risk.py`, `test_config.py` |
 
 ## Input and security
 
 | ID | Edge case | Layer | Test |
 | --- | --- | --- | --- |
-| E13 | Names: Devanagari, emoji, leading spaces, HTML or script strings, very long; stored as plain text, escaped on screen, never interpreted as SSML. | L3, L5, L6 | — |
+| E13 | Names: Devanagari, emoji, leading spaces, HTML or script strings, very long; stored as plain text, escaped on screen, never interpreted as SSML. | L3, L5, L6 | `backend/tests/unit/test_advice.py` (L3 sanitization) |
 | E14 | Bad requests: empty body, invalid JSON, wrong types, extra fields, oversize, unknown route, wrong method: all return the error model, never a 500. | L0 (contract), L1, L5 | `backend/tests/unit/test_health_api.py` (L0 resolver baseline) |
 | E15 | Malformed ids return 400 or 404, never 500; ids of other households are indistinguishable from unknown ids. | L5 | — |
 | E16 | Abuse: household creation, call generation and questions are throttled; demo households expire (TTL 14 days); per-household daily counters (calls 50, questions 30) return 429. | L5 | — |
@@ -36,7 +36,7 @@ Source: `PROMPT.md` section 6. Every E-ID must have a test in its owning layer (
 
 | ID | Edge case | Layer | Test |
 | --- | --- | --- | --- |
-| E21 | Polly failure or timeout; text over the character limit; content-hash cache; stored object keys, not URLs (sign on read, so URLs never expire in storage). | L3 (length), L6 | — |
+| E21 | Polly failure or timeout; text over the character limit; content-hash cache; stored object keys, not URLs (sign on read, so URLs never expire in storage). | L3 (length), L6 | `backend/tests/unit/test_advice.py` (L3 length cap) |
 | E22 | Audio autoplay blocked or fails; slow network; transcript always visible. | L6, L7 | — |
 | E23 | Microphone denied, absent, or page not on HTTPS; unsupported browser; recording empty or too long; silence. | W4 | — |
 | E24 | Recording format differs by browser (Chrome and Edge webm, Safari mp4 until 18.4, Firefox may produce ogg): detect with `MediaRecorder.isTypeSupported`, send the real container type, map it to the Transcribe `MediaFormat` (`webm`, `mp4`, `ogg`). | W4 | — |
@@ -60,7 +60,7 @@ Source: `PROMPT.md` section 6. Every E-ID must have a test in its owning layer (
 | E32 | Next.js static export: `useSearchParams` needs a Suspense boundary; build-time API base; API down gives a friendly error; Hindi font fails to load; display times as IST regardless of device timezone. | L7 | — |
 | E33 | Judge path: a stranger opens the live URL in a private window, sees a one-click **Try the demo**, understands it in 30 seconds, and nothing depends on pre-seeded data (the page can create its own demo household). Two judges clicking at once cause no conflicts. | L7 | — |
 | E34 | Accessibility: colour-blind use, screen reader, 200 % zoom, reduced motion, focus management after dynamic updates, `lang` attributes. | L7, L11 | — |
-| E35 | Honesty: replay banner, heuristic notice, "simulated call" label, and no claim without evidence. | L3, L7, L9 | — |
+| E35 | Honesty: replay banner, heuristic notice, "simulated call" label, and no claim without evidence. | L3, L7, L9 | `backend/tests/unit/test_advice.py` (L3 `simulated`, `hindi_reviewed`, `source`) |
 
 ## Architecture visibility
 

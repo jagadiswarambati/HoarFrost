@@ -1,0 +1,36 @@
+{
+  "version": "1.0.0",
+  "reviewed_by": null,
+  "actions": [
+    {
+      "id": "frost_light_irrigation",
+      "module": "frost",
+      "level": "HIGH",
+      "rank": 1,
+      "text_hi": "शाम को हल्की सिंचाई करें।",
+      "text_en": "Do light irrigation this evening.",
+      "basis": "Moist soil stores more heat and slows overnight surface cooling during radiation frost.",
+      "source": "https://www.fao.org/4/y7223e/y7223e00.htm"
+    },
+    {
+      "id": "frost_cover_seedlings",
+      "module": "frost",
+      "level": "HIGH",
+      "rank": 2,
+      "text_hi": "पौधों और सब्ज़ियों को पुआल या पॉलिथीन से ढक दें।",
+      "text_en": "Cover seedlings and vegetables with straw or polythene.",
+      "basis": "Passive covers reduce radiative heat loss from young plants and soil overnight.",
+      "source": "https://www.fao.org/4/y7223e/y7223e00.htm"
+    },
+    {
+      "id": "frost_prepare_covers",
+      "module": "frost",
+      "level": "WATCH",
+      "rank": 1,
+      "text_hi": "ढकने का सामान तैयार रखें और रात 10 बजे फिर जाँचें।",
+      "text_en": "Keep covers ready and re-check at 10 PM.",
+      "basis": "Preparing passive covers early enables rapid response if evening temperatures drop further.",
+      "source": "https://www.fao.org/4/y7223e/y7223e00.htm"
+    }
+  ]
+}
