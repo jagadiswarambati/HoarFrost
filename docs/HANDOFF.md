@@ -186,6 +186,21 @@
   - `scripts/smoke.py`: added `S15` verifying `index.json`, all 6 SVGs, and `ARCHITECTURE.md` hash match.
   - Tests: `ArchitectureViewer.test.tsx` and Playwright + axe test on `/architecture/` (6 images loaded, `alt` text, all 6 `"Text version"` disclosures opened, zero serious/critical violations, 320px zero horizontal scroll).
 
+### F3 — History API and past-trends page (2026-12-20)
+
+- **Role:** AWS Serverless Data Engineer (DynamoDB single-table design, API Gateway, Lambda Powertools; Reliability & Cost Optimisation).
+- **What now exists:**
+  - `docs/contracts.md`: documented `GET /households/{id}/history?days=14` (`1..30`, default `14`, `history` daily cap `60`, `adherence_pct: float | null`, FR-10 honesty note).
+  - `backend/src/hoarfrost/domain/history.py`: pure Pydantic models (`HistoryNight`, `HistorySummary`, `HistoryResponse`), strict `parse_history_days()`, `history_anchor_dates()`, `build_history_response()` mixing stored unexpired `ASSESS#{anchor}#tonight` and recomputed past weather (never persisting recomputed nights as live assessments).
+  - `backend/src/hoarfrost/adapters/open_meteo.py`: added `fetch_past_hourly(lat, lon, past_days=...)` using Open-Meteo `/v1/forecast` `past_days` (clamped `1..92`, `forecast_days=1`, `wind_speed_unit=ms`, `timezone=Asia/Kolkata`).
+  - `backend/src/hoarfrost/handlers/api.py`: added `GET /households/{id}/history` with UUID4 validation, `days` bounds (`E55`), daily cap (`history: 60`), per-date weather cache reuse (`CACHE#{lat},{lon}/FORECAST#{anchor}`), degraded stored-only fallback on weather failure (`E54`), `HistoryRequests` metric, and non-PII structured logging.
+  - `template.yaml`, `docs/openapi.json`, `web/src/api/schema.d.ts`, `ARCHITECTURE.md`, and generated SVGs updated (`E36` drift guard passing). Restored justifying comments on `Resource: "*"` lines so `S-1` passes.
+  - `web/src/components/HeatStrip.tsx` (accessible cells with icon, `H`/`W`/`L`/`?`, weekday/date, token colours), `web/src/components/TrendChart.tsx` (hand-written SVG vs threshold, `HIGH` markers, toggleable table), `web/src/app/trends/` (lazy static route, `Skeleton`, `< 3 nights` `E53`, `ErrorState`, offline banner, EN & HI summary templates flagged `reviewed: false`, FR-10 honesty notice). Enabled `Trends` in `navFlags.ts` and linked from `/tonight/`.
+  - Tests: `backend/tests/unit/test_history_api.py`, `HeatStrip.test.tsx`, `TrendChart.test.tsx`, updated `ui.test.tsx`, Playwright + axe + `320px` check in `web/e2e/main.spec.ts`, smoke step `S17`.
+  - Bundle size: `/trends/` route-own JS is `5.9 KB` gzip (well under `120 KB` FR-14 cap); `/` `181.3 KB`, `/tonight/` `186.4 KB`.
+  - Note: H2 Amplify Hosting web deploy remains blocked by account app quota (`LimitExceededException`); backend deployed to `ap-south-1`.
+
+
 
 
 
