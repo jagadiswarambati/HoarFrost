@@ -99,6 +99,7 @@ def check_template_iam_wildcards() -> CheckResult:
         )
     lines = template.read_text(encoding="utf-8").splitlines()
     violations: list[str] = []
+    current_effect = "Allow"
     in_action = False
     in_resource = False
     for idx, raw in enumerate(lines, start=1):
@@ -107,27 +108,36 @@ def check_template_iam_wildcards() -> CheckResult:
             continue
         code, _, comment = raw.partition("#")
         code_stripped = code.strip()
+        effect_match = re.match(r"^(?:-\s+)?Effect\s*:\s*(\w+)", code_stripped)
+        if effect_match:
+            current_effect = effect_match.group(1)
+            in_action = False
+            in_resource = False
+            continue
         if re.match(r"^Action\s*:", code_stripped):
             in_action = True
             in_resource = False
-            if re.search(r"[\"']?\*[\"']?\s*$", code_stripped.split(":", 1)[1].strip()):
-                violations.append(f"L{idx}: Action wildcard forbidden")
+            val = code_stripped.split(":", 1)[1].strip().strip("\"'")
+            if val == "*" and current_effect != "Deny":
+                violations.append(f"L{idx}: Action '*' forbidden on {current_effect} statement")
+            elif val.endswith(":*") and current_effect != "Deny":
+                violations.append(f"L{idx}: Action '{val}' forbidden on {current_effect} statement")
             continue
         if re.match(r"^Resource\s*:", code_stripped):
             in_resource = True
             in_action = False
-            val = code_stripped.split(":", 1)[1].strip()
-            if val in {"*", '"*"', "'*'"} and not comment.strip():
+            val = code_stripped.split(":", 1)[1].strip().strip("\"'")
+            if val == "*" and not comment.strip():
                 violations.append(f"L{idx}: Resource '*' missing justifying comment")
             continue
         if not code_stripped.startswith("-"):
             in_action = False
             in_resource = False
             continue
-        item = code_stripped[1:].strip()
-        if in_action and item in {"*", '"*"', "'*'"}:
-            violations.append(f"L{idx}: Action list wildcard forbidden")
-        if in_resource and item in {"*", '"*"', "'*'"} and not comment.strip():
+        item = code_stripped[1:].strip().strip("\"'")
+        if in_action and (item == "*" or item.endswith(":*")) and current_effect != "Deny":
+            violations.append(f"L{idx}: Action '{item}' forbidden on {current_effect} statement")
+        if in_resource and item == "*" and not comment.strip():
             violations.append(f"L{idx}: Resource list '*' missing justifying comment")
     if violations:
         return CheckResult("S-1 IAM wildcards", "FAIL", "; ".join(violations))

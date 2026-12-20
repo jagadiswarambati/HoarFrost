@@ -6,9 +6,13 @@ Later layers append steps (S1, S2, ...) and never remove or weaken earlier ones.
 from __future__ import annotations
 
 import argparse
+import json
 import time
+import urllib.error
+import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -36,10 +40,71 @@ def register(
     return _decorator
 
 
+def _http_request(
+    url: str, *, method: str = "GET", timeout: float = 10.0
+) -> tuple[int, dict[str, str], dict[str, Any]]:
+    req = urllib.request.Request(url, method=method, headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            status = resp.status
+            headers = {k.lower(): v for k, v in resp.headers.items()}
+            raw = resp.read().decode("utf-8")
+    except urllib.error.HTTPError as exc:
+        status = exc.code
+        headers = {k.lower(): v for k, v in exc.headers.items()}
+        raw = exc.read().decode("utf-8")
+    parsed = json.loads(raw) if raw else {}
+    return status, headers, parsed
+
+
+def _assert_error_model(body: dict[str, Any], label: str) -> None:
+    if set(body.keys()) != {"error"}:
+        raise AssertionError(f"{label}: expected error envelope, got keys {sorted(body.keys())}")
+    err = body["error"]
+    for key in ("code", "message", "request_id"):
+        if not isinstance(err.get(key), str) or not err[key]:
+            raise AssertionError(f"{label}: missing/empty error.{key}")
+
+
 @register("S0", "ladder runs", requires_live=False)
 def step_s0_ladder_runs(api_url: str | None) -> str:
     _ = api_url
     return "smoke ladder initialized"
+
+
+@register("S1", "health endpoint", requires_live=True)
+def step_s1_health(api_url: str | None) -> str:
+    assert api_url is not None
+    status, headers, body = _http_request(f"{api_url.rstrip('/')}/health", method="GET")
+    if status != 200:
+        raise AssertionError(f"expected 200, got {status}: {body}")
+    for key in ("status", "version", "region"):
+        if key not in body or not body[key]:
+            raise AssertionError(f"missing/empty key '{key}' in {body}")
+    if body["status"] != "ok":
+        raise AssertionError(f"expected status='ok', got {body['status']!r}")
+    has_req_id = bool(headers.get("apigw-requestid") or headers.get("x-request-id"))
+    if not has_req_id:
+        raise AssertionError(f"missing request id header in {sorted(headers.keys())}")
+    return f"200 ok v{body['version']} region={body['region']}"
+
+
+@register("S1b", "404 unknown route and 405 wrong method (E14)", requires_live=True)
+def step_s1b_error_model(api_url: str | None) -> str:
+    assert api_url is not None
+    base = api_url.rstrip("/")
+
+    status_404, _, body_404 = _http_request(f"{base}/__smoke_missing_route__", method="GET")
+    if status_404 != 404:
+        raise AssertionError(f"unknown route: expected 404, got {status_404}: {body_404}")
+    _assert_error_model(body_404, "404")
+
+    status_405, _, body_405 = _http_request(f"{base}/health", method="POST")
+    if status_405 != 405:
+        raise AssertionError(f"wrong method: expected 405, got {status_405}: {body_405}")
+    _assert_error_model(body_405, "405")
+
+    return "404 and 405 return error model"
 
 
 def main(argv: list[str] | None = None) -> int:

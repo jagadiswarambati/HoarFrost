@@ -1,0 +1,65 @@
+"""Cross-platform SAM Lambda builder targeting Python 3.12 on Linux x86_64."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SRC_PKG = HERE / "src" / "hoarfrost"
+REQUIREMENTS = HERE / "requirements.txt"
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        sys.stderr.write("Usage: build_lambda.py <artifacts_dir>\n")
+        return 2
+
+    artifacts_dir = Path(sys.argv[1]).resolve()
+    artifacts_dir.mkdir(parents=True, exist_ok=True)
+
+    dest_pkg = artifacts_dir / "hoarfrost"
+    if dest_pkg.exists():
+        shutil.rmtree(dest_pkg)
+    shutil.copytree(
+        SRC_PKG,
+        dest_pkg,
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"),
+    )
+
+    cmd = [
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "--no-cache-dir",
+        "--platform",
+        "manylinux2014_x86_64",
+        "--implementation",
+        "cp",
+        "--python-version",
+        "3.12",
+        "--only-binary=:all:",
+        "--upgrade",
+        "--target",
+        str(artifacts_dir),
+        "-r",
+        str(REQUIREMENTS),
+    ]
+    subprocess.run(cmd, check=True)
+
+    so_files = list((artifacts_dir / "pydantic_core").glob("_pydantic_core.cpython-312-*.so"))
+    if not so_files:
+        sys.stderr.write("Expected Linux cp312 pydantic_core .so wheel not found in artifacts.\n")
+        return 1
+    pyd_files = list(artifacts_dir.rglob("*.pyd"))
+    if pyd_files:
+        sys.stderr.write(f"Unexpected Windows .pyd binary in Lambda artifacts: {pyd_files}\n")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

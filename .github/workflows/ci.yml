@@ -32,8 +32,8 @@ jobs:
         run: npm --prefix web ci
       - name: Backend lint & format
         run: |
-          backend/.venv/bin/ruff check --config backend/pyproject.toml backend/src backend/tests scripts
-          backend/.venv/bin/ruff format --config backend/pyproject.toml --check backend/src backend/tests scripts
+          backend/.venv/bin/ruff check --config backend/pyproject.toml backend/src backend/tests backend/build_lambda.py scripts
+          backend/.venv/bin/ruff format --config backend/pyproject.toml --check backend/src backend/tests backend/build_lambda.py scripts
       - name: Backend typecheck
         run: backend/.venv/bin/mypy --config-file backend/pyproject.toml backend/src/hoarfrost
       - name: Backend tests
@@ -46,8 +46,7 @@ jobs:
           npm --prefix web run test
       - name: OpenAPI drift check
         run: |
-          backend/.venv/bin/python scripts/export_openapi.py
-          npm --prefix web run gen:api
+          backend/.venv/bin/python scripts/check_openapi_drift.py
           git diff --exit-code docs/openapi.json web/src/api/schema.d.ts
       - name: Rules verification
         run: backend/.venv/bin/python scripts/verify_rules.py

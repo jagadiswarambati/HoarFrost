@@ -19,8 +19,8 @@ install:
 	$(NPM) --prefix web install
 
 lint:
-	$(RUFF) check --config backend/pyproject.toml backend/src backend/tests scripts
-	$(RUFF) format --config backend/pyproject.toml --check backend/src backend/tests scripts
+	$(RUFF) check --config backend/pyproject.toml backend/src backend/tests backend/build_lambda.py scripts
+	$(RUFF) format --config backend/pyproject.toml --check backend/src backend/tests backend/build_lambda.py scripts
 	$(NPM) --prefix web run lint
 
 type:
@@ -35,13 +35,13 @@ openapi:
 	$(PY) scripts/export_openapi.py
 	$(NPM) --prefix web run gen:api
 
-check: lint type test openapi
+check: lint type test
+	$(PY) scripts/check_openapi_drift.py
 	$(PY) scripts/verify_rules.py
-	git diff --exit-code docs/openapi.json web/src/api/schema.d.ts
 
 build:
 	sam validate --lint
-	sam build --use-container
+	sam build
 
 deploy:
 	sam deploy

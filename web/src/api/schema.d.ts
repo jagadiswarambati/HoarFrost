@@ -35,6 +35,8 @@ export interface components {
          * @description Liveness response payload for GET /health.
          */
         HealthResponse: {
+            /** Region */
+            region: string;
             /** Status */
             status: string;
             /** Version */

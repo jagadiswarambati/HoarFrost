@@ -17,6 +17,10 @@
       "HealthResponse": {
         "description": "Liveness response payload for GET /health.",
         "properties": {
+          "region": {
+            "title": "Region",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -28,7 +32,8 @@
         },
         "required": [
           "status",
-          "version"
+          "version",
+          "region"
         ],
         "title": "HealthResponse",
         "type": "object"

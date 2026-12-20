@@ -2,17 +2,27 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND_SRC = ROOT / "backend" / "src"
-OUT_PATH = ROOT / "docs" / "openapi.json"
+DEFAULT_OUT_PATH = ROOT / "docs" / "openapi.json"
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """Generate and write the deterministic OpenAPI JSON specification."""
+    parser = argparse.ArgumentParser(description="Export OpenAPI JSON from Powertools resolver.")
+    parser.add_argument(
+        "--out",
+        default=str(DEFAULT_OUT_PATH),
+        help="Destination path for generated OpenAPI JSON (default: docs/openapi.json)",
+    )
+    args = parser.parse_args(argv)
+    out_path = Path(args.out)
+
     sys.path.insert(0, str(BACKEND_SRC))
     from hoarfrost import __version__
     from hoarfrost.handlers.api import app
@@ -27,8 +37,8 @@ def main() -> int:
         ),
     )
     parsed = json.loads(raw_schema)
-    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUT_PATH.write_text(json.dumps(parsed, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(parsed, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return 0
 
 
