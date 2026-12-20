@@ -113,3 +113,24 @@
   - Smoke `S5` added to `scripts/smoke.py`.
 - **Live verification (`ap-south-1`):** `S0`–`S5` ALL PASS (`S5: 200 idempotent audio_status=ready`). Sample MP3 downloaded from presigned URL: `audio/mpeg`, `20780` bytes, `b'ID3\x04'` header (saved in scratch for human listening check).
 
+### L7 — Frontend shell and the judge path (2026-12-20)
+
+- **Role:** AWS Amplify Hosting frontend engineer & WCAG 2.2 AA accessibility specialist (Performance Efficiency, Security headers, Accessibility).
+- **What now exists (`web/`):**
+  - `web/next.config.ts`: `output: "export"`, `trailingSlash: true`, `images: { unoptimized: true }`.
+  - `web/src/app/layout.tsx` & `globals.css`: self-hosted `Noto_Sans_Devanagari` (`display: "swap"`), skip link, `<header>`/`<nav>`/`<main>`/`<footer>` landmarks, 44x44 px touch targets, `:focus-visible`, `prefers-reduced-motion`, zero `dangerouslySetInnerHTML`.
+  - `web/src/lib/api.ts` & `format.ts`: typed client (`NEXT_PUBLIC_API_BASE`), `Asia/Kolkata` IST formatting, plain "why" sentence builder.
+  - `web/src/components/`: `RiskBadge` (text + shape/symbol), `ProfileCard` (escaped plain text), `TonightPanel` (heuristic notice, `data_source` badge, numbers table, IST window), `CallPlayer` (`POST /calls/{id}/run`, `<audio controls>` no autoplay, `play()`/`onError` fallback, Hindi `lang="hi"` + English `lang="en"` transcripts always visible, unreviewed Hindi note).
+  - Pages: `/` (judge path: pitch, honest notice, `"Try the demo"` creating Ramesh at `28.30, 74.96`, skeleton, error + Retry) and `/tonight/` (`useSearchParams` inside `<Suspense>`, parallel fetches, focus moved to loaded results).
+  - `amplify.yml` + `docs/adr/0005-csp-and-headers.md` (Report-Only CSP + headers applied on Amplify app resource for manual deploys).
+  - `docs/adr/0006-web-bundle-size.md` (honest note: `176.4 KB` gzip on `/` from Next 16 + React 19 baseline vs `RULES.md` Q-10's 150 KB target).
+  - Tests: Vitest (`7 passed`), Playwright + `@axe-core/playwright` (`1 passed`, zero serious/critical violations on `/` and `/tonight/`, 320px viewport zero horizontal scroll).
+- **Open items (H2 / deployment notes):**
+  - `scripts/deploy.sh` and `DEPLOY.md` referenced in the L7 prompt do not exist in this repo.
+  - No `hoarfrost` Amplify Hosting app exists yet (only `campuspilot`, untouched).
+  - `template.yaml` `AllowedOrigin` is currently `http://localhost:3000`; when the Amplify app is created in H2, update `AllowedOrigin` to the Amplify URL (and rebuild web with `NEXT_PUBLIC_API_BASE`).
+- **Live bugs caught & fixed during L7 E2E browser smoke:**
+  1. `Fn::If` inside `HoarfrostHttpApi.CorsConfiguration.AllowOrigins` caused SAM to emit a malformed `x-amazon-apigateway-cors` array, setting live `CorsConfiguration: null`; replaced with a plain single-element list `[!Ref AllowedOrigin]` (regression test added in `test_template_routing.py`).
+  2. API Gateway forwarded `OPTIONS` preflights to Lambda `$default`, returning `405`; updated `handle_not_found` in `handlers/api.py` to return `204` on `OPTIONS` for known routes (`test_households_api.py`).
+  - Live end-to-end Playwright flow (`http://localhost:3000/` → live `ap-south-1` API) printed `LIVE_E2E_OK` with `hasAudio: true`.
+

@@ -259,3 +259,9 @@ def test_wrong_method_on_new_routes_returns_405() -> None:
     res_tonight = api.handler(_event("DELETE", f"/tonight/{uuid4()}"), _DummyContext())  # type: ignore[arg-type]
     assert res_tonight["statusCode"] == 405
     assert res_tonight["headers"]["Allow"] == "GET"
+
+
+def test_options_preflight_on_known_route_returns_204() -> None:
+    _setup()
+    res_opt = api.handler(_event("OPTIONS", "/households"), _DummyContext())  # type: ignore[arg-type]
+    assert res_opt["statusCode"] == 204

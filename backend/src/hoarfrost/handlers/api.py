@@ -264,12 +264,30 @@ def _json_response(status_code: int, body: dict[str, Any]) -> Response[dict[str,
     )
 
 
+def _http_method() -> str:
+    try:
+        event = app.current_event
+    except (AttributeError, KeyError):
+        return ""
+    raw = event.raw_event if event is not None else {}
+    req_ctx = raw.get("requestContext") if isinstance(raw, dict) else None
+    http = req_ctx.get("http") if isinstance(req_ctx, dict) else None
+    method = http.get("method") if isinstance(http, dict) else ""
+    return str(method).upper()
+
+
 @app.not_found
 def handle_not_found(exc: NotFoundError) -> Response[dict[str, Any]]:
-    """Return 405 for known paths with wrong HTTP method, else 404 (E14)."""
+    """Return 204 for CORS preflight OPTIONS, 405 for wrong method, else 404 (E14, E17)."""
     _ = exc
     allowed = _match_allowed_methods(_normalized_path())
     if allowed:
+        if _http_method() == "OPTIONS":
+            return Response(
+                status_code=204,
+                content_type=content_types.APPLICATION_JSON,
+                body=None,
+            )
         return _error_response(
             405,
             "invalid_input",

@@ -1,0 +1,211 @@
+export type RiskLevel = "HIGH" | "WATCH" | "LOW" | "INSUFFICIENT_DATA";
+export type DataSource = "live" | "cache" | "replay";
+
+export interface ApiErrorBody {
+  error?: {
+    code?: string;
+    message?: string;
+    request_id?: string;
+  };
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly requestId: string;
+
+  constructor(status: number, code: string, message: string, requestId: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.requestId = requestId;
+  }
+}
+
+export interface HouseholdCreatePayload {
+  first_name: string;
+  language: "hi-IN";
+  lat: number;
+  lon: number;
+  crops: string[];
+  animals: string[];
+  heater_type: string;
+  field_position: "flat" | "low_lying";
+}
+
+export interface HouseholdProfile {
+  household_id: string;
+  first_name: string;
+  language: string;
+  lat_rounded: number;
+  lon_rounded: number;
+  crops: string[];
+  animals: string[];
+  heater_type: string;
+  field_position: string;
+  group?: string | null;
+  created_at: string;
+}
+
+export interface ActionItem {
+  id: string;
+  module: string;
+  level: RiskLevel;
+  rank: number;
+  text_hi: string;
+  text_en: string;
+  basis: string;
+  source: string;
+}
+
+export interface Assessment {
+  level: RiskLevel;
+  worst_hour: string | null;
+  t_ground_c: number | null;
+  t_2m_c: number | null;
+  cloud_pct: number | null;
+  wind_ms: number | null;
+  dew_point_c: number | null;
+  threshold_c: number | null;
+  margin_c: number | null;
+  uncertain: boolean;
+  visible_frost_likely: boolean;
+  cold_risk: boolean;
+  frost_module_active: boolean;
+  usable_hours: number;
+  window_start: string;
+  window_end: string;
+  rules_version: string;
+  params_version: string;
+}
+
+export interface AdviceSummary {
+  text_hi: string;
+  text_en: string;
+  actions: ActionItem[];
+  numbers_used: number[];
+  cold_risk: boolean;
+  hindi_reviewed: boolean;
+  simulated: boolean;
+}
+
+export interface TonightResponse {
+  household_id: string;
+  anchor_date: string;
+  data_source: DataSource;
+  generated_at: string;
+  model_version: string;
+  params_version: string;
+  window_start: string;
+  window_end: string;
+  assessment: Assessment;
+  advice: AdviceSummary;
+  warnings: string[];
+}
+
+export interface CallAction {
+  action_id: string;
+  rank: number;
+  text_hi: string;
+  text_en: string;
+  status: string;
+}
+
+export interface CallRunResponse {
+  call_id: string;
+  kind: "4pm" | "8pm";
+  text_hi: string;
+  text_en: string;
+  actions: CallAction[];
+  audio_url: string | null;
+  audio_status: "ready" | "unavailable";
+  data_source: DataSource;
+  simulated: boolean;
+  generated_at: string;
+}
+
+export const DEMO_HOUSEHOLD_PAYLOAD: HouseholdCreatePayload = {
+  first_name: "Ramesh",
+  language: "hi-IN",
+  lat: 28.3,
+  lon: 74.96,
+  crops: ["sensitive"],
+  animals: ["calf"],
+  heater_type: "charcoal",
+  field_position: "low_lying",
+};
+
+export function getApiBase(): string {
+  const raw = process.env.NEXT_PUBLIC_API_BASE?.trim();
+  const base = raw && raw.length > 0 ? raw : "http://localhost:8000";
+  return base.replace(/\/+$/, "");
+}
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const url = `${getApiBase()}${path}`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      headers: {
+        Accept: "application/json",
+        ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...init?.headers,
+      },
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      "network_error",
+      "Could not reach the Hoarfrost service. Check your connection and try again.",
+      "none"
+    );
+  }
+
+  let parsed: unknown = null;
+  try {
+    parsed = await response.json();
+  } catch {
+    parsed = null;
+  }
+
+  if (!response.ok) {
+    const errBody = (parsed ?? {}) as ApiErrorBody;
+    const code = errBody.error?.code ?? "internal";
+    const msg =
+      errBody.error?.message ??
+      "The service could not complete this request. Please try again shortly.";
+    const reqId = errBody.error?.request_id ?? "unknown";
+    throw new ApiError(response.status, code, msg, reqId);
+  }
+
+  return parsed as T;
+}
+
+export async function createHousehold(
+  payload: HouseholdCreatePayload = DEMO_HOUSEHOLD_PAYLOAD
+): Promise<{ household_id: string }> {
+  return requestJson<{ household_id: string }>("/households", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getHousehold(householdId: string): Promise<HouseholdProfile> {
+  return requestJson<HouseholdProfile>(`/households/${encodeURIComponent(householdId)}`);
+}
+
+export async function getTonight(householdId: string): Promise<TonightResponse> {
+  return requestJson<TonightResponse>(`/tonight/${encodeURIComponent(householdId)}`);
+}
+
+export async function runEveningCall(
+  householdId: string,
+  kind: "4pm" | "8pm" = "4pm"
+): Promise<CallRunResponse> {
+  return requestJson<CallRunResponse>(`/calls/${encodeURIComponent(householdId)}/run`, {
+    method: "POST",
+    body: JSON.stringify({ kind }),
+  });
+}

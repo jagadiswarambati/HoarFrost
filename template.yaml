@@ -24,9 +24,6 @@ Parameters:
     MinValue: 1
     Description: Monthly AWS cost budget limit in USD.
 
-Conditions:
-  HasCustomOrigin: !Not [!Equals [!Ref AllowedOrigin, "http://localhost:3000"]]
-
 Globals:
   Function:
     Runtime: python3.12
@@ -42,11 +39,8 @@ Resources:
     Properties:
       StageName: !Ref StageName
       CorsConfiguration:
-        AllowOrigins: !If
-          - HasCustomOrigin
-          - - !Ref AllowedOrigin
-            - http://localhost:3000
-          - - http://localhost:3000
+        AllowOrigins:
+          - !Ref AllowedOrigin
         AllowMethods:
           - GET
           - POST

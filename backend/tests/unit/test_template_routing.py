@@ -38,3 +38,11 @@ def test_http_api_default_route_omits_path_and_method() -> None:
     default_props = events["DefaultRoute"]["Properties"]
     assert "Path" not in default_props, "Path: /$default drops the catch-all route in API Gateway"
     assert "Method" not in default_props, "Method: ANY must be omitted for SAM $default route"
+
+
+def test_http_api_cors_uses_plain_list_not_fn_if() -> None:
+    """Fn::If inside HttpApi AllowOrigins causes SAM to drop CorsConfiguration fields."""
+    template = yaml.load(TEMPLATE_PATH.read_text(encoding="utf-8"), Loader=_CfnLoader)
+    cors = template["Resources"]["HoarfrostHttpApi"]["Properties"]["CorsConfiguration"]
+    assert isinstance(cors["AllowOrigins"], list), "AllowOrigins must be a plain YAML list"
+    assert cors["AllowOrigins"], "AllowOrigins must not be empty"

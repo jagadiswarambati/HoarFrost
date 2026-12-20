@@ -1,0 +1,36 @@
+version: 1
+applications:
+  - appRoot: web
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - npm ci
+        build:
+          commands:
+            - npm run build
+      artifacts:
+        baseDirectory: out
+        files:
+          - "**/*"
+      cache:
+        paths:
+          - node_modules/**/*
+    customHeaders:
+      - pattern: "**/*"
+        headers:
+          - key: X-Content-Type-Options
+            value: nosniff
+          - key: Referrer-Policy
+            value: strict-origin-when-cross-origin
+          - key: Permissions-Policy
+            value: microphone=(self)
+          - key: Strict-Transport-Security
+            value: max-age=31536000; includeSubDomains
+          - key: Content-Security-Policy-Report-Only
+            value: >-
+              default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';
+              font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:;
+              media-src 'self' https://*.s3.ap-south-1.amazonaws.com;
+              connect-src 'self' https://*.execute-api.ap-south-1.amazonaws.com https://*.s3.ap-south-1.amazonaws.com;
+              base-uri 'self'; frame-ancestors 'none'

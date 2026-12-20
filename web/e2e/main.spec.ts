@@ -1,0 +1,125 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+
+const HH_ID = "11111111-1111-4111-8111-111111111111";
+
+test("judge path with mocked API passes axe on / and /tonight/", async ({ page }) => {
+  await page.route("**/households", async (route) => {
+    await route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({ household_id: HH_ID }),
+    });
+  });
+
+  await page.route(`**/households/${HH_ID}`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        household_id: HH_ID,
+        first_name: "रमेश",
+        language: "hi-IN",
+        lat_rounded: 28.3,
+        lon_rounded: 74.96,
+        crops: ["sensitive"],
+        animals: ["calf"],
+        heater_type: "charcoal",
+        field_position: "low_lying",
+        created_at: "2026-12-20T16:00:00+05:30",
+      }),
+    });
+  });
+
+  await page.route(`**/tonight/${HH_ID}`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        household_id: HH_ID,
+        anchor_date: "2026-12-20",
+        data_source: "live",
+        generated_at: "2026-12-20T16:00:00+05:30",
+        model_version: "1.0.0",
+        params_version: "0.1.0-heuristic",
+        window_start: "2026-12-20T22:00:00+05:30",
+        window_end: "2026-12-21T07:00:00+05:30",
+        assessment: {
+          level: "HIGH",
+          worst_hour: "2026-12-21T05:00:00+05:30",
+          t_ground_c: 0.2,
+          t_2m_c: 3.2,
+          cloud_pct: 5,
+          wind_ms: 0.5,
+          dew_point_c: -0.5,
+          threshold_c: 1.0,
+          margin_c: -0.8,
+          uncertain: true,
+          visible_frost_likely: true,
+          cold_risk: true,
+          frost_module_active: true,
+          usable_hours: 9,
+          window_start: "2026-12-20T22:00:00+05:30",
+          window_end: "2026-12-21T07:00:00+05:30",
+          rules_version: "1.0.0",
+          params_version: "0.1.0-heuristic",
+        },
+        advice: {
+          text_hi: "रमेश, आज रात पाले का खतरा है।",
+          text_en: "Ramesh, frost risk is HIGH tonight.",
+          actions: [],
+          numbers_used: [0],
+          cold_risk: true,
+          hindi_reviewed: false,
+          simulated: true,
+        },
+        warnings: [],
+      }),
+    });
+  });
+
+  await page.route(`**/calls/${HH_ID}/run`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        call_id: "2026-12-20-4pm-test",
+        kind: "4pm",
+        text_hi: "रमेश, शाम को हल्की सिंचाई करें।",
+        text_en: "Ramesh, do light irrigation this evening.",
+        actions: [],
+        audio_url: null,
+        audio_status: "unavailable",
+        data_source: "live",
+        simulated: true,
+        generated_at: "2026-12-20T16:00:00+05:30",
+      }),
+    });
+  });
+
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Try the demo" })).toBeVisible();
+  const homeAxe = await new AxeBuilder({ page }).analyze();
+  const homeSerious = homeAxe.violations.filter((v) =>
+    ["serious", "critical"].includes(v.impact ?? "")
+  );
+  expect(homeSerious).toEqual([]);
+
+  await page.getByRole("button", { name: "Try the demo" }).click();
+  await page.waitForURL(`**/tonight/?hh=${HH_ID}`);
+  await expect(page.getByText("High frost risk")).toBeVisible();
+
+  await page.getByRole("button", { name: "Play evening voice alert" }).click();
+  await expect(page.getByText("रमेश, शाम को हल्की सिंचाई करें।")).toBeVisible();
+
+  const tonightAxe = await new AxeBuilder({ page }).analyze();
+  const tonightSerious = tonightAxe.violations.filter((v) =>
+    ["serious", "critical"].includes(v.impact ?? "")
+  );
+  expect(tonightSerious).toEqual([]);
+
+  // Check 320px viewport has no horizontal scroll (RULES.md X-5)
+  await page.setViewportSize({ width: 320, height: 640 });
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(scrollWidth).toBeLessThanOrEqual(321);
+});

@@ -37,7 +37,7 @@ Source: `PROMPT.md` section 6. Every E-ID must have a test in its owning layer (
 | ID | Edge case | Layer | Test |
 | --- | --- | --- | --- |
 | E21 | Polly failure or timeout; text over the character limit; content-hash cache; stored object keys, not URLs (sign on read, so URLs never expire in storage). | L3 (length), L6 | `test_advice.py`, `test_polly_and_audio.py`, `test_calls_api.py` |
-| E22 | Audio autoplay blocked or fails; slow network; transcript always visible. | L6, L7 | — |
+| E22 | Audio autoplay blocked or fails; slow network; transcript always visible. | L6, L7 | `web/src/components/Tonight.test.tsx`, `e2e/main.spec.ts` |
 | E23 | Microphone denied, absent, or page not on HTTPS; unsupported browser; recording empty or too long; silence. | W4 | — |
 | E24 | Recording format differs by browser (Chrome and Edge webm, Safari mp4 until 18.4, Firefox may produce ogg): detect with `MediaRecorder.isTypeSupported`, send the real container type, map it to the Transcribe `MediaFormat` (`webm`, `mp4`, `ogg`). | W4 | — |
 | E25 | Transcribe job slow (poll up to 45 s), FAILED, empty transcript, duplicate job names; cleanup of uploads and transcripts on every path. | W4 | — |
@@ -57,10 +57,10 @@ Source: `PROMPT.md` section 6. Every E-ID must have a test in its owning layer (
 
 | ID | Edge case | Layer | Test |
 | --- | --- | --- | --- |
-| E32 | Next.js static export: `useSearchParams` needs a Suspense boundary; build-time API base; API down gives a friendly error; Hindi font fails to load; display times as IST regardless of device timezone. | L7 | — |
-| E33 | Judge path: a stranger opens the live URL in a private window, sees a one-click **Try the demo**, understands it in 30 seconds, and nothing depends on pre-seeded data (the page can create its own demo household). Two judges clicking at once cause no conflicts. | L7 | — |
-| E34 | Accessibility: colour-blind use, screen reader, 200 % zoom, reduced motion, focus management after dynamic updates, `lang` attributes. | L7, L11 | — |
-| E35 | Honesty: replay banner, heuristic notice, "simulated call" label, and no claim without evidence. | L3, L7, L9 | `backend/tests/unit/test_advice.py` (L3 `simulated`, `hindi_reviewed`, `source`) |
+| E32 | Next.js static export: `useSearchParams` needs a Suspense boundary; build-time API base; API down gives a friendly error; Hindi font fails to load; display times as IST regardless of device timezone. | L7 | `web/src/app/page.test.tsx`, `Tonight.test.tsx`, `e2e/main.spec.ts` |
+| E33 | Judge path: a stranger opens the live URL in a private window, sees a one-click **Try the demo**, understands it in 30 seconds, and nothing depends on pre-seeded data (the page can create its own demo household). Two judges clicking at once cause no conflicts. | L7 | `web/src/app/page.test.tsx`, `e2e/main.spec.ts` |
+| E34 | Accessibility: colour-blind use, screen reader, 200 % zoom, reduced motion, focus management after dynamic updates, `lang` attributes. | L7, L11 | `web/src/components/Tonight.test.tsx`, `e2e/main.spec.ts` (axe + 320px) |
+| E35 | Honesty: replay banner, heuristic notice, "simulated call" label, and no claim without evidence. | L3, L7, L9 | `test_advice.py`, `page.test.tsx`, `Tonight.test.tsx` |
 
 ## Architecture visibility
 
