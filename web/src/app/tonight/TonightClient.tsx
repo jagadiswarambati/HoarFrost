@@ -60,7 +60,10 @@ export function TonightClient() {
     let active = true;
     const key = `${householdId}:${selectedScenario ?? "live"}:${selectedKind}:${reloadCount}`;
 
-    Promise.all([getHousehold(householdId), getTonight(householdId, selectedScenario, selectedKind)])
+    Promise.all([
+      getHousehold(householdId),
+      getTonight(householdId, selectedScenario, selectedKind),
+    ])
       .then(([hh, tonightData]) => {
         if (!active) return;
         setProfile(hh);
@@ -219,8 +222,7 @@ export function TonightClient() {
           <TonightPanel data={tonight} headingRef={headingRef} />
           {tonight.modules && tonight.modules.length > 0 ? (
             tonight.modules.map((mod) => <ModuleCard key={mod.name} module={mod} />)
-          ) : !tonight.assessment.cold_risk &&
-            tonight.assessment.level !== "INSUFFICIENT_DATA" ? (
+          ) : !tonight.assessment.cold_risk && tonight.assessment.level !== "INSUFFICIENT_DATA" ? (
             <section className="card" aria-label="Cold-night modules">
               <p className="lead">
                 No cold risk tonight — no frost, livestock, or heater actions are needed.

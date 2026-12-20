@@ -36,8 +36,7 @@ export function ArchitectureViewer({ data }: { data: ArchitectureIndex }) {
         source of truth.
       </p>
       <p className="arch-meta">
-        Last generated from <code>ARCHITECTURE.md</code> at{" "}
-        <code>{data.generated_at_commit}</code>.
+        Last generated from <code>ARCHITECTURE.md</code> at <code>{data.generated_at_commit}</code>.
       </p>
 
       <nav className="card" aria-label="Architecture diagrams">
@@ -55,7 +54,12 @@ export function ArchitectureViewer({ data }: { data: ArchitectureIndex }) {
         const anchorId = toAnchorId(diagram.file);
         const failed = Boolean(failedFiles[diagram.file]);
         return (
-          <section key={diagram.file} id={anchorId} className="card" aria-labelledby={`${anchorId}-h`}>
+          <section
+            key={diagram.file}
+            id={anchorId}
+            className="card"
+            aria-labelledby={`${anchorId}-h`}
+          >
             <h2 id={`${anchorId}-h`} className="section-heading">
               {diagram.title}
             </h2>

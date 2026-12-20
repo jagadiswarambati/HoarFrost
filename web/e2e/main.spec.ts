@@ -123,9 +123,7 @@ test("judge path with mocked API passes axe on / and /tonight/", async ({ page }
           simulated: true,
         },
         warnings: isReplay
-          ? [
-              "Replay of a recorded night: Test Cold Site (synthetic), 2026-12-20. Not live data.",
-            ]
+          ? ["Replay of a recorded night: Test Cold Site (synthetic), 2026-12-20. Not live data."]
           : [],
       }),
     });

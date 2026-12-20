@@ -29,10 +29,7 @@ describe("ModuleCard", () => {
 
     expect(screen.getByRole("heading", { name: "Heater safety (8 PM)" })).toBeInTheDocument();
     expect(screen.getByText("Action needed")).toBeInTheDocument();
-    expect(screen.getByText("बंद कमरे में कोयला या अंगीठी रखकर न सोएँ।")).toHaveAttribute(
-      "lang",
-      "hi"
-    );
+    expect(screen.getByText("बंद कमरे में कोयला या अंगीठी रखकर न सोएँ।")).toHaveAttribute("lang", "hi");
     expect(
       screen.getByText("Never sleep with a charcoal or coal heater in a closed room.")
     ).toHaveAttribute("lang", "en");
