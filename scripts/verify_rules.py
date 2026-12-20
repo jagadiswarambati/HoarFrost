@@ -294,6 +294,46 @@ def check_architecture_drift() -> CheckResult:
     )
 
 
+def check_bg_photo_credits() -> CheckResult:
+    """FR-1: every photo under web/public/bg/ must have a row in CREDITS.md."""
+    bg_dir = ROOT / "web" / "public" / "bg"
+    if not bg_dir.is_dir():
+        return CheckResult("FR-1 photo credits", "SKIP", "web/public/bg/ not present")
+    images = sorted(p for p in bg_dir.iterdir() if p.suffix.lower() in {".webp", ".jpg", ".png"})
+    if not images:
+        return CheckResult("FR-1 photo credits", "SKIP", "No images in web/public/bg/")
+    credits_path = bg_dir / "CREDITS.md"
+    if not credits_path.is_file():
+        return CheckResult("FR-1 photo credits", "FAIL", "web/public/bg/CREDITS.md missing")
+    credited: set[str] = set()
+    for line in credits_path.read_text(encoding="utf-8").splitlines():
+        s = line.strip()
+        if s.startswith("|"):
+            cells = [c.strip() for c in s.strip("|").split("|")]
+            if len(cells) >= 6 and cells[0].lower() != "file" and not set(cells[0]) <= {"-", " "}:
+                credited.add(cells[0].removesuffix(".jpg").removesuffix(".webp"))
+    missing: list[str] = []
+    oversize: list[str] = []
+    for img in images:
+        stem = re.sub(r"-(640|1280)$", "", img.stem)
+        if stem not in credited:
+            missing.append(img.name)
+        if img.stat().st_size > 200 * 1024:
+            oversize.append(f"{img.name} ({img.stat().st_size // 1024} KB)")
+    issues: list[str] = []
+    if missing:
+        issues.append(f"uncredited: {', '.join(missing)}")
+    if oversize:
+        issues.append(f"over 200 KB: {', '.join(oversize)}")
+    if issues:
+        return CheckResult("FR-1/FR-2 photo credits", "FAIL", "; ".join(issues))
+    return CheckResult(
+        "FR-1/FR-2 photo credits",
+        "PASS",
+        f"All {len(images)} background image(s) credited and <= 200 KB",
+    )
+
+
 def main() -> int:
     checks = [
         check_root_documents(),
@@ -304,6 +344,7 @@ def main() -> int:
         check_readme_banned_claims(),
         check_commit_timestamps(),
         check_architecture_drift(),
+        check_bg_photo_credits(),
     ]
     failed = False
     for res in checks:

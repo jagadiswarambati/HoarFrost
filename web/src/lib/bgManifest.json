@@ -1,0 +1,50 @@
+{
+  "footerCredit": "Photos: Satish Dharmavarapu, Manish Patel, Jagamohan Senapati, Ravi Sharma, via Unsplash. Illustrative; the people pictured do not use or endorse Hoarfrost.",
+  "slides": [
+    {
+      "id": "01-hill-crops",
+      "src1280": "/bg/01-hill-crops-1280.webp",
+      "src640": "/bg/01-hill-crops-640.webp",
+      "width": 1280,
+      "height": 720,
+      "bytes1280": 174920,
+      "bytes640": 45854
+    },
+    {
+      "id": "02-farmers-rice",
+      "src1280": "/bg/02-farmers-rice-1280.webp",
+      "src640": "/bg/02-farmers-rice-640.webp",
+      "width": 1280,
+      "height": 720,
+      "bytes1280": 145542,
+      "bytes640": 42316
+    },
+    {
+      "id": "03-farmers-field",
+      "src1280": "/bg/03-farmers-field-1280.webp",
+      "src640": "/bg/03-farmers-field-640.webp",
+      "width": 1280,
+      "height": 720,
+      "bytes1280": 83288,
+      "bytes640": 28122
+    },
+    {
+      "id": "04-potatoes",
+      "src1280": "/bg/04-potatoes-1280.webp",
+      "src640": "/bg/04-potatoes-640.webp",
+      "width": 1280,
+      "height": 720,
+      "bytes1280": 84266,
+      "bytes640": 31400
+    },
+    {
+      "id": "05-fog-tree",
+      "src1280": "/bg/05-fog-tree-1280.webp",
+      "src640": "/bg/05-fog-tree-640.webp",
+      "width": 1280,
+      "height": 720,
+      "bytes1280": 38248,
+      "bytes640": 13452
+    }
+  ]
+}

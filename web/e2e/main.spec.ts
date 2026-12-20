@@ -182,6 +182,13 @@ test("judge path with mocked API passes axe on / and /tonight/", async ({ page }
 
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Try the demo" })).toBeVisible();
+  const pauseBtn = page.getByRole("button", { name: "Pause slideshow" });
+  await expect(pauseBtn).toHaveAttribute("aria-pressed", "false");
+  await pauseBtn.click();
+  await expect(page.getByRole("button", { name: "Play slideshow" })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
   const homeAxe = await new AxeBuilder({ page }).analyze();
   const homeSerious = homeAxe.violations.filter((v) =>
     ["serious", "critical"].includes(v.impact ?? "")

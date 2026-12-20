@@ -1,8 +1,10 @@
 import Link from "next/link";
+import bgManifest from "@/lib/bgManifest.json";
 import { PhotoCredit } from "./PhotoCredit";
 
 export function Footer({ photoCredit }: { photoCredit?: string }) {
   const commit = process.env.NEXT_PUBLIC_COMMIT?.trim() || "dev";
+  const resolvedCredit = photoCredit ?? bgManifest.footerCredit;
   return (
     <footer className="site-footer">
       <div className="site-footer-inner">
@@ -12,7 +14,7 @@ export function Footer({ photoCredit }: { photoCredit?: string }) {
           <Link href="/architecture/">How it works</Link>
         </p>
         <div className="footer-row">
-          <PhotoCredit credit={photoCredit} />
+          <PhotoCredit credit={resolvedCredit} />
           <p className="footer-meta">
             Version: <code>{commit}</code>
           </p>

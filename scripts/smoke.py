@@ -501,6 +501,31 @@ def step_s15_architecture_assets(api_url: str | None) -> str:
     return f"{len(diagrams)} SVGs + index.json hash match"
 
 
+@register("S16", "hero background WebP slides exist with CREDITS.md (F1)", requires_live=False)
+def step_s16_bg_assets(api_url: str | None) -> str:
+    _ = api_url
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    bg_dir = root / "web" / "public" / "bg"
+    manifest_path = root / "web" / "src" / "lib" / "bgManifest.json"
+    if not (bg_dir / "CREDITS.md").is_file():
+        raise AssertionError("web/public/bg/CREDITS.md missing")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    slides = manifest.get("slides") or []
+    if len(slides) < 5:
+        raise AssertionError(f"expected >=5 slides, got {len(slides)}")
+    for slide in slides:
+        for key in ("src1280", "src640"):
+            rel = str(slide[key]).lstrip("/")
+            asset = root / "web" / "public" / rel
+            if not asset.is_file() or asset.stat().st_size == 0:
+                raise AssertionError(f"missing slide asset: {asset}")
+            if asset.stat().st_size > 200 * 1024:
+                raise AssertionError(f"slide asset exceeds 200 KB: {asset}")
+    return f"{len(slides)} slides (640w+1280w) credited and <= 200 KB"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the Hoarfrost smoke ladder.")
     parser.add_argument("--api", default=None, help="Base URL of the deployed HTTP API")

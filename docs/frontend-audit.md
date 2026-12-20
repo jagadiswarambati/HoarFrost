@@ -64,3 +64,30 @@ Baseline recorded in `docs/adr/0006-web-bundle-size.md` and `PROMPT_FRONTEND.md`
 - **Navigation flags (`src/lib/navFlags.ts`):** single file hiding links for unbuilt routes (`Trends`, `Advisor`, `Sign in`) until their layers land.
 - **Resilience routes:** `<noscript>` message in `layout.tsx`, `src/app/error.tsx`, `src/app/not-found.tsx`, and unlinked `/styleguide/` page.
 - **Contrast gate:** `scripts/contrast_check.py` wired into `make check`.
+
+## 7. F1 Measurements (Hero Slideshow & Photography)
+
+### Optimised WebP Image Sizes (`scripts/optimize_images.py`, quality 72, metadata stripped)
+
+| Slide | `1280w` WebP | `640w` WebP | Limit (`FR-2`) |
+| --- | --- | --- | --- |
+| `01-hill-crops` (eager LCP candidate) | `170.8 KB` | `44.8 KB` | `<= 200 KB` (PASS) |
+| `02-farmers-rice` (idle) | `142.1 KB` | `41.3 KB` | `<= 200 KB` (PASS) |
+| `03-farmers-field` (idle) | `81.3 KB` | `27.5 KB` | `<= 200 KB` (PASS) |
+| `04-potatoes` (idle) | `82.3 KB` | `30.7 KB` | `<= 200 KB` (PASS) |
+| `05-fog-tree` (idle) | `37.4 KB` | `13.1 KB` | `<= 200 KB` (PASS) |
+| **Total (all 5 slides)** | **`513.9 KB`** | **`157.4 KB`** | Only slide 1 loads eagerly |
+
+### Post-F1 Initial JS Gzip Sizes (`web/out/`)
+
+| Route | Initial JS (gzip) | Notes |
+| --- | --- | --- |
+| `/` | `180.8 KB` | Includes `HeroSlideshow` + 3-step / preview / FAO cards + shared F0 shell |
+| `/tonight/` | `181.9 KB` | Unchanged from F0 (`181.8 KB`) |
+| `/architecture/` | `177.1 KB` | Unchanged from F0 |
+| `/styleguide/` | `176.2 KB` | Unchanged from F0 |
+
+### Lighthouse Note (H-10 Honesty)
+
+`lighthouse` CLI is not installed in the local environment, so throttled-mobile LCP and CLS numbers are **not** fabricated here. Targets to verify in Chrome DevTools / Lighthouse after Amplify deploy (H2): `LCP <= 2.5 s`, `CLS <= 0.05`.
+
