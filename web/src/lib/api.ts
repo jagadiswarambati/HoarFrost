@@ -104,12 +104,27 @@ export interface TonightResponse {
   warnings: string[];
 }
 
+export interface ActionSummary {
+  total: number;
+  done: number;
+  skipped: number;
+  pending: number;
+}
+
 export interface CallAction {
   action_id: string;
   rank: number;
   text_hi: string;
   text_en: string;
-  status: string;
+  status: "pending" | "done" | "skipped";
+}
+
+export interface ActionConfirmResponse {
+  action_id: string;
+  status: "done" | "skipped";
+  changed: boolean;
+  updated_at: string;
+  summary: ActionSummary;
 }
 
 export interface CallRunResponse {
@@ -118,6 +133,7 @@ export interface CallRunResponse {
   text_hi: string;
   text_en: string;
   actions: CallAction[];
+  action_summary?: ActionSummary;
   audio_url: string | null;
   audio_status: "ready" | "unavailable";
   data_source: DataSource;
@@ -208,4 +224,18 @@ export async function runEveningCall(
     method: "POST",
     body: JSON.stringify({ kind }),
   });
+}
+
+export async function confirmAction(
+  householdId: string,
+  actionId: string,
+  status: "done" | "skipped"
+): Promise<ActionConfirmResponse> {
+  return requestJson<ActionConfirmResponse>(
+    `/actions/${encodeURIComponent(householdId)}/${encodeURIComponent(actionId)}/confirm`,
+    {
+      method: "POST",
+      body: JSON.stringify({ status }),
+    }
+  );
 }

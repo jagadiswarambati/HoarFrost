@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ApiError, runEveningCall, type CallRunResponse } from "@/lib/api";
+import { ActionChecklist } from "./ActionChecklist";
 
 export function CallPlayer({ householdId }: { householdId: string }) {
   const [loading, setLoading] = useState(false);
@@ -128,17 +129,7 @@ export function CallPlayer({ householdId }: { householdId: string }) {
           </div>
 
           {callData.actions.length > 0 && (
-            <div className="transcript-block">
-              <p className="transcript-label">Suggested actions before dark</p>
-              <ol className="actions-list">
-                {callData.actions.map((action) => (
-                  <li key={action.action_id}>
-                    <span lang="hi">{action.text_hi}</span>{" "}
-                    <span lang="en">({action.text_en})</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
+            <ActionChecklist householdId={householdId} initialActions={callData.actions} />
           )}
         </div>
       )}

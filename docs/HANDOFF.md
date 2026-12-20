@@ -134,3 +134,16 @@
   2. API Gateway forwarded `OPTIONS` preflights to Lambda `$default`, returning `405`; updated `handle_not_found` in `handlers/api.py` to return `204` on `OPTIONS` for known routes (`test_households_api.py`).
   - Live end-to-end Playwright flow (`http://localhost:3000/` → live `ap-south-1` API) printed `LIVE_E2E_OK` with `hasAudio: true`.
 
+### L8 — Closed loop: action confirmation state machine (2026-12-20)
+
+- **Role:** AWS Serverless Developer (idempotent writes, state transitions; Reliability & Security).
+- **What now exists:**
+  - `backend/src/hoarfrost/domain/actions.py`: `ActionStatus`, `InvalidTransition`, `ActionSummary`, `transition_action(current, target)` (repeat same state is no-op `200`; `done <-> skipped` raises `InvalidTransition` → `409 invalid_transition`), `summarize_actions()`.
+  - `ports/store.py`, `adapters/memory_store.py`, `adapters/dynamo_store.py`: `get_action`, `list_actions`, `update_action_status` (conditional `#st = :expected` write; top-level `status` attribute alongside `payload_json`).
+  - `handlers/api.py`: `POST /actions/{household_id}/{action_id}/confirm` (emits Powertools `ActionsConfirmed` metric; unknown or cross-household action → `404`), plus live action statuses & summary overlaid on `GET /tonight/{id}` (`action_statuses`, `action_summary`) and `POST /calls/{id}/run` (`actions[].status`, `action_summary`).
+  - `template.yaml`: explicit `ActionsConfirmPost` route (`/actions/{id}/{action_id}/confirm`).
+  - `web/src/components/ActionChecklist.tsx`: `Done / हो गया` and `Skip / छोड़ा` buttons with `aria-pressed`, optimistic update with rollback on error, `aria-live="polite"` `"Saved"` announcement, focus stays on pressed button, text summary `"X of Y actions done"`.
+  - Tests: `test_actions.py`, `test_actions_api.py` (including concurrent `done` vs `skipped` → `[200, 409]`), `ActionChecklist.test.tsx`, updated `web/e2e/main.spec.ts` (Playwright + axe).
+  - Smoke `S7` uses Kufri/Shimla (`31.10, 77.26`) where live tonight is `HIGH` (confirmed via `scripts/pick_demo_location.py`: `MIN_T2M 1.9`, `T_GND 0.0`).
+- **Live verification (`ap-south-1`):** `S0`–`S7` ALL PASS (`S7: 200/200/409/404/404 summary=1/2 done`).
+

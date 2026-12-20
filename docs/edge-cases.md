@@ -48,7 +48,7 @@ Source: `PROMPT.md` section 6. Every E-ID must have a test in its owning layer (
 | ID | Edge case | Layer | Test |
 | --- | --- | --- | --- |
 | E27 | Idempotency: double clicks, retries and scheduler re-delivery create exactly one call item. | L6, W5 | `test_calls_api.py` (including concurrent threads) |
-| E28 | Action state machine: done twice is a no-op; skipped after done is 409; unknown action is 404; an action id from another household is 404. | L8 | — |
+| E28 | Action state machine: done twice is a no-op; skipped after done is 409; unknown action is 404; an action id from another household is 404. | L8 | `test_actions.py`, `test_actions_api.py`, smoke `S7` |
 | E29 | DynamoDB: conditional-check failures handled, throttling retried, item size, manual TTL check on read. | L5 | `test_dynamo_store.py` |
 | E30 | Cold start, Lambda timeout, and the 30-second API Gateway limit. | L1, L5, W4 | — |
 | E31 | Deploy edge cases: no hard-coded bucket names, account ids or regions; `CAPABILITY_IAM`; first deploy in a new account; arm64 wheels built in a container. | L0 (structure), L1 | `scripts/verify_rules.py` (L0 IAM scan hook) |

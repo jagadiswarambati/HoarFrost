@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/actions/{household_id}/{action_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** POST /actions/{household_id}/{action_id}/confirm */
+        post: operations["confirm_action_actions__household_id___action_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/calls/{household_id}/run": {
         parameters: {
             query?: never;
@@ -131,6 +148,40 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    confirm_action_actions__household_id___action_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                household_id: string;
+                action_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     run_call_calls__household_id__run_post: {
         parameters: {
             query?: never;

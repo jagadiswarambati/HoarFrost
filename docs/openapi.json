@@ -88,6 +88,56 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/actions/{household_id}/{action_id}/confirm": {
+      "post": {
+        "operationId": "confirm_action_actions__household_id___action_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "household_id",
+            "required": true,
+            "schema": {
+              "title": "Household Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action_id",
+            "required": true,
+            "schema": {
+              "title": "Action Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Return",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "POST /actions/{household_id}/{action_id}/confirm"
+      }
+    },
     "/calls/{household_id}/run": {
       "post": {
         "operationId": "run_call_calls__household_id__run_post",

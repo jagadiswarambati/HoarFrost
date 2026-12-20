@@ -173,3 +173,53 @@ class MemoryStore:
         """Test helper returning the raw stored item."""
         with self._lock:
             return self._items.get((pk, sk))
+
+    def get_action(
+        self, household_id: str, anchor_date: date, action_id: str, *, now: datetime
+    ) -> dict[str, Any] | None:
+        key = (f"HH#{household_id}", f"ACT#{anchor_date.isoformat()}#{action_id}")
+        with self._lock:
+            item = self._items.get(key)
+        if item is None or not _is_alive(int(item["ttl"]), now):
+            return None
+        payload = item["payload"]
+        return dict(payload) if isinstance(payload, dict) else None
+
+    def list_actions(
+        self, household_id: str, anchor_date: date, *, now: datetime
+    ) -> list[dict[str, Any]]:
+        pk = f"HH#{household_id}"
+        prefix = f"ACT#{anchor_date.isoformat()}#"
+        items: list[dict[str, Any]] = []
+        with self._lock:
+            snapshot = list(self._items.items())
+        for (item_pk, item_sk), item in snapshot:
+            if item_pk == pk and item_sk.startswith(prefix) and _is_alive(int(item["ttl"]), now):
+                payload = item["payload"]
+                if isinstance(payload, dict):
+                    items.append(dict(payload))
+        return sorted(items, key=lambda x: (int(x.get("rank", 99)), str(x.get("action_id", ""))))
+
+    def update_action_status(
+        self,
+        household_id: str,
+        anchor_date: date,
+        action_id: str,
+        *,
+        expected_status: str,
+        new_status: str,
+        updated_at: str,
+        ttl: int,
+    ) -> dict[str, Any]:
+        key = (f"HH#{household_id}", f"ACT#{anchor_date.isoformat()}#{action_id}")
+        with self._lock:
+            item = self._items.get(key)
+            if item is None:
+                raise AlreadyExists("Action missing during conditional update")
+            payload = dict(item["payload"])
+            if str(payload.get("status", "pending")) != expected_status:
+                raise AlreadyExists("Action status changed concurrently")
+            payload["status"] = new_status
+            payload["updated_at"] = updated_at
+            self._items[key] = {"payload": payload, "ttl": ttl}
+            return dict(payload)

@@ -87,12 +87,41 @@ test("judge path with mocked API passes axe on / and /tonight/", async ({ page }
         kind: "4pm",
         text_hi: "रमेश, शाम को हल्की सिंचाई करें।",
         text_en: "Ramesh, do light irrigation this evening.",
-        actions: [],
+        actions: [
+          {
+            action_id: "frost_light_irrigation",
+            rank: 1,
+            text_hi: "शाम को हल्की सिंचाई करें।",
+            text_en: "Do light irrigation this evening.",
+            status: "pending",
+          },
+          {
+            action_id: "frost_cover_seedlings",
+            rank: 2,
+            text_hi: "पौधों और सब्ज़ियों को पुआल या पॉलिथीन से ढक दें।",
+            text_en: "Cover seedlings and vegetables with straw or polythene.",
+            status: "pending",
+          },
+        ],
         audio_url: null,
         audio_status: "unavailable",
         data_source: "live",
         simulated: true,
         generated_at: "2026-12-20T16:00:00+05:30",
+      }),
+    });
+  });
+
+  await page.route(`**/actions/${HH_ID}/frost_light_irrigation/confirm`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        action_id: "frost_light_irrigation",
+        status: "done",
+        changed: true,
+        updated_at: "2026-12-20T16:05:00+05:30",
+        summary: { total: 2, done: 1, skipped: 0, pending: 1 },
       }),
     });
   });
@@ -111,6 +140,12 @@ test("judge path with mocked API passes axe on / and /tonight/", async ({ page }
 
   await page.getByRole("button", { name: "Play evening voice alert" }).click();
   await expect(page.getByText("रमेश, शाम को हल्की सिंचाई करें।")).toBeVisible();
+  await page.getByRole("button", { name: /Done/i }).first().click();
+  await expect(page.getByText("1 of 2 actions done")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Done/i }).first()).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
 
   const tonightAxe = await new AxeBuilder({ page }).analyze();
   const tonightSerious = tonightAxe.violations.filter((v) =>

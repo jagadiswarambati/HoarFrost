@@ -302,6 +302,7 @@ class DynamoStore:
         item: dict[str, Any] = {
             "PK": f"HH#{household_id}",
             "SK": f"ACT#{anchor_date.isoformat()}#{action_id}",
+            "status": str(payload.get("status", "pending")),
             "payload_json": json.dumps(payload, sort_keys=True),
             "ttl": ttl,
         }
@@ -314,6 +315,93 @@ class DynamoStore:
             if _error_code(exc) == "ConditionalCheckFailedException":
                 raise AlreadyExists("Action already exists") from exc
             raise
+
+    def get_action(
+        self, household_id: str, anchor_date: date, action_id: str, *, now: datetime
+    ) -> dict[str, Any] | None:
+        resp = self._call(
+            lambda: self._table.get_item(
+                Key={
+                    "PK": f"HH#{household_id}",
+                    "SK": f"ACT#{anchor_date.isoformat()}#{action_id}",
+                }
+            )
+        )
+        item = resp.get("Item")
+        if not item or not _is_alive(item.get("ttl"), now):
+            return None
+        parsed = json.loads(str(item["payload_json"]))
+        if isinstance(parsed, dict):
+            parsed["status"] = str(item.get("status", parsed.get("status", "pending")))
+            return parsed
+        return None
+
+    def list_actions(
+        self, household_id: str, anchor_date: date, *, now: datetime
+    ) -> list[dict[str, Any]]:
+        prefix = f"ACT#{anchor_date.isoformat()}#"
+        items: list[dict[str, Any]] = []
+        kwargs: dict[str, Any] = {
+            "KeyConditionExpression": Key("PK").eq(f"HH#{household_id}")
+            & Key("SK").begins_with(prefix)
+        }
+        while True:
+            resp = self._call(lambda: self._table.query(**kwargs))
+            for item in resp.get("Items", []):
+                if _is_alive(item.get("ttl"), now):
+                    parsed = json.loads(str(item["payload_json"]))
+                    if isinstance(parsed, dict):
+                        parsed["status"] = str(item.get("status", parsed.get("status", "pending")))
+                        items.append(parsed)
+            last = resp.get("LastEvaluatedKey")
+            if not last:
+                break
+            kwargs["ExclusiveStartKey"] = last
+        return sorted(items, key=lambda x: (int(x.get("rank", 99)), str(x.get("action_id", ""))))
+
+    def update_action_status(
+        self,
+        household_id: str,
+        anchor_date: date,
+        action_id: str,
+        *,
+        expected_status: str,
+        new_status: str,
+        updated_at: str,
+        ttl: int,
+    ) -> dict[str, Any]:
+        existing = self.get_action(
+            household_id, anchor_date, action_id, now=datetime.fromisoformat(updated_at)
+        )
+        if existing is None:
+            raise AlreadyExists("Action missing during conditional update")
+        updated = dict(existing)
+        updated["status"] = new_status
+        updated["updated_at"] = updated_at
+        key = {
+            "PK": f"HH#{household_id}",
+            "SK": f"ACT#{anchor_date.isoformat()}#{action_id}",
+        }
+        try:
+            self._call(
+                lambda: self._table.update_item(
+                    Key=key,
+                    UpdateExpression="SET #st = :new_st, payload_json = :pj, #ttl = :ttl",
+                    ConditionExpression="#st = :expected",
+                    ExpressionAttributeNames={"#st": "status", "#ttl": "ttl"},
+                    ExpressionAttributeValues={
+                        ":new_st": new_status,
+                        ":pj": json.dumps(updated, sort_keys=True),
+                        ":ttl": ttl,
+                        ":expected": expected_status,
+                    },
+                )
+            )
+        except ClientError as exc:
+            if _error_code(exc) == "ConditionalCheckFailedException":
+                raise AlreadyExists("Action status changed concurrently") from exc
+            raise
+        return updated
 
 
 class StoreWeatherCache:

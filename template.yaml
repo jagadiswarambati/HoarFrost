@@ -167,6 +167,12 @@ Resources:
             ApiId: !Ref HoarfrostHttpApi
             Path: /calls/{id}/run
             Method: POST
+        ActionsConfirmPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HoarfrostHttpApi
+            Path: /actions/{id}/{action_id}/confirm
+            Method: POST
         DefaultRoute:
           Type: HttpApi
           Properties:

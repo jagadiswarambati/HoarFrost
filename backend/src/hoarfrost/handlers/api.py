@@ -29,6 +29,13 @@ from hoarfrost.adapters.polly import (
     DEFAULT_VOICE_ID,
     PollySynthesizer,
 )
+from hoarfrost.domain.actions import (
+    ActionStatus,
+    ActionSummary,
+    InvalidTransition,
+    summarize_actions,
+    transition_action,
+)
 from hoarfrost.domain.advice import (
     ActionItem,
     HouseholdContext,
@@ -68,6 +75,7 @@ ALLOWED_METHODS_BY_PATH: dict[str, frozenset[str]] = {
     "/households/{id}": frozenset({"GET"}),
     "/tonight/{id}": frozenset({"GET"}),
     "/calls/{id}/run": frozenset({"POST"}),
+    "/actions/{id}/{action_id}/confirm": frozenset({"POST"}),
 }
 
 
@@ -146,6 +154,14 @@ class CallRunRequest(BaseModel):
     kind: Literal["4pm", "8pm"]
 
 
+class ActionConfirmRequest(BaseModel):
+    """Validated POST /actions/{household_id}/{action_id}/confirm body."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    status: Literal["done", "skipped"]
+
+
 class HealthResponse(BaseModel):
     """Liveness response payload for GET /health."""
 
@@ -195,6 +211,8 @@ class TonightResponse(BaseModel):
     advice: AdviceSummary
     warnings: list[str]
     inputs: list[dict[str, Any]]
+    action_statuses: dict[str, str] = {}
+    action_summary: ActionSummary = ActionSummary(total=0, done=0, skipped=0, pending=0)
 
 
 def _request_id() -> str:
@@ -239,6 +257,8 @@ def _match_allowed_methods(path: str) -> frozenset[str] | None:
         return ALLOWED_METHODS_BY_PATH.get(f"/{parts[0]}/{{id}}")
     if len(parts) == 3 and parts[0] == "calls" and parts[2] == "run":
         return ALLOWED_METHODS_BY_PATH.get("/calls/{id}/run")
+    if len(parts) == 4 and parts[0] == "actions" and parts[3] == "confirm":
+        return ALLOWED_METHODS_BY_PATH.get("/actions/{id}/{action_id}/confirm")
     return None
 
 
@@ -434,6 +454,14 @@ def get_tonight(household_id: str) -> Response[dict[str, Any]]:
         "4pm",
         catalog=catalog,
     )
+    stored_actions = store.list_actions(hh_id, anchor, now=now)
+    status_by_id = {
+        str(a.get("action_id")): str(a.get("status", "pending")) for a in stored_actions
+    }
+    advice_actions = [a.model_copy(update={}) for a in script.actions]
+    merged_for_summary = [
+        {"action_id": a.id, "status": status_by_id.get(a.id, "pending")} for a in advice_actions
+    ]
     win_start, win_end = night_window(anchor)
     resp = TonightResponse(
         household_id=hh_id,
@@ -448,7 +476,7 @@ def get_tonight(household_id: str) -> Response[dict[str, Any]]:
         advice=AdviceSummary(
             text_hi=script.text_hi,
             text_en=script.text_en,
-            actions=list(script.actions),
+            actions=list(advice_actions),
             numbers_used=list(script.numbers_used),
             cold_risk=script.cold_risk,
             hindi_reviewed=script.hindi_reviewed,
@@ -456,6 +484,8 @@ def get_tonight(household_id: str) -> Response[dict[str, Any]]:
         ),
         warnings=warnings,
         inputs=[p.model_dump(mode="json") for p in assessment.inputs],
+        action_statuses={a.id: status_by_id.get(a.id, "pending") for a in advice_actions},
+        action_summary=summarize_actions(merged_for_summary),
     )
     store.put_assessment(
         hh_id,
@@ -476,8 +506,25 @@ def get_tonight(household_id: str) -> Response[dict[str, Any]]:
     return _json_response(200, resp.model_dump(mode="json"))
 
 
-def _build_call_response(record: dict[str, Any], audio_cache: AudioCache) -> dict[str, Any]:
-    """Build call response with a freshly signed 15-min URL (never reads a stored URL)."""
+def _overlay_action_statuses(
+    actions: list[dict[str, Any]], stored: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], ActionSummary]:
+    by_id = {str(a.get("action_id")): str(a.get("status", "pending")) for a in stored}
+    merged: list[dict[str, Any]] = []
+    for act in actions:
+        aid = str(act.get("action_id", ""))
+        item = dict(act)
+        item["status"] = by_id.get(aid, str(item.get("status", "pending")))
+        merged.append(item)
+    return merged, summarize_actions(merged)
+
+
+def _build_call_response(
+    record: dict[str, Any],
+    audio_cache: AudioCache,
+    stored_actions: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Build call response with a freshly signed 15-min URL and live action statuses."""
     audio_key = record.get("audio_key")
     audio_url: str | None = None
     audio_status = "unavailable"
@@ -488,12 +535,14 @@ def _build_call_response(record: dict[str, Any], audio_cache: AudioCache) -> dic
         except (ClientError, BotoCoreError, OSError):
             audio_url = None
             audio_status = "unavailable"
+    actions, summary = _overlay_action_statuses(list(record["actions"]), stored_actions or [])
     return {
         "call_id": record["call_id"],
         "kind": record["kind"],
         "text_hi": record["text_hi"],
         "text_en": record["text_en"],
-        "actions": record["actions"],
+        "actions": actions,
+        "action_summary": summary.model_dump(),
         "audio_url": audio_url,
         "audio_status": audio_status,
         "data_source": record["data_source"],
@@ -531,7 +580,8 @@ def run_call(household_id: str) -> Response[dict[str, Any]]:
     audio_cache = _get_audio_cache()
     existing = store.get_call(hh_id, anchor, req.kind, now=now)
     if existing is not None:
-        return _json_response(200, _build_call_response(existing, audio_cache))
+        stored_actions = store.list_actions(hh_id, anchor, now=now)
+        return _json_response(200, _build_call_response(existing, audio_cache, stored_actions))
 
     yyyymmdd = now.astimezone(IST).strftime("%Y%m%d")
     try:
@@ -633,7 +683,8 @@ def run_call(household_id: str) -> Response[dict[str, Any]]:
     except AlreadyExists:
         winner = store.get_call(hh_id, anchor, req.kind, now=now)
         if winner is not None:
-            return _json_response(200, _build_call_response(winner, audio_cache))
+            stored_actions = store.list_actions(hh_id, anchor, now=now)
+            return _json_response(200, _build_call_response(winner, audio_cache, stored_actions))
 
     for act in actions_payload:
         try:
@@ -648,6 +699,7 @@ def run_call(household_id: str) -> Response[dict[str, Any]]:
         except AlreadyExists:
             continue
 
+    stored_actions = store.list_actions(hh_id, anchor, now=now)
     metrics.add_metric(name="CallsGenerated", unit=MetricUnit.Count, value=1)
     logger.info(
         "Call generated",
@@ -659,7 +711,98 @@ def run_call(household_id: str) -> Response[dict[str, Any]]:
             "audio_ready": audio_key is not None,
         },
     )
-    return _json_response(200, _build_call_response(record, audio_cache))
+    return _json_response(200, _build_call_response(record, audio_cache, stored_actions))
+
+
+@app.post("/actions/<household_id>/<action_id>/confirm")
+def confirm_action(household_id: str, action_id: str) -> Response[dict[str, Any]]:
+    """Confirm an action as done or skipped (idempotent no-op on repeat, 409 on reversal; E28)."""
+    try:
+        hh_id = parse_household_id(household_id)
+    except ValueError:
+        return _error_response(400, "invalid_input", "Malformed household id.")
+
+    raw_body = app.current_event.decoded_body or ""
+    if len(raw_body.encode("utf-8")) > MAX_BODY_BYTES:
+        return _error_response(400, "invalid_input", "Request body exceeds 256 KB limit.")
+    try:
+        data = json.loads(raw_body)
+        if not isinstance(data, dict):
+            raise ValueError("JSON body must be an object")
+        req = ActionConfirmRequest.model_validate(data)
+    except (json.JSONDecodeError, ValidationError, ValueError):
+        return _error_response(400, "invalid_input", "Invalid action confirmation payload.")
+
+    now = _CLOCK.now()
+    store = _get_store()
+    profile = store.get_household(hh_id, now=now)
+    if profile is None:
+        return _error_response(404, "not_found", "Household not found.")
+
+    anchor = night_anchor_date(now)
+    current_item = store.get_action(hh_id, anchor, action_id, now=now)
+    if current_item is None:
+        return _error_response(404, "not_found", "Action not found.")
+
+    current_status = ActionStatus(str(current_item.get("status", "pending")))
+    target_status = ActionStatus(req.status)
+    try:
+        final_status, changed = transition_action(current_status, target_status)
+    except InvalidTransition:
+        return _error_response(
+            409,
+            "invalid_transition",
+            f"Cannot change action from '{current_status}' to '{target_status}'.",
+        )
+
+    updated_iso = now.astimezone(IST).isoformat()
+    if changed:
+        try:
+            store.update_action_status(
+                hh_id,
+                anchor,
+                action_id,
+                expected_status=str(current_status),
+                new_status=str(final_status),
+                updated_at=updated_iso,
+                ttl=int((now + ACTION_TTL).timestamp()),
+            )
+            metrics.add_metric(name="ActionsConfirmed", unit=MetricUnit.Count, value=1)
+        except AlreadyExists:
+            winner = store.get_action(hh_id, anchor, action_id, now=now)
+            if winner is None:
+                return _error_response(404, "not_found", "Action not found.")
+            winner_status = ActionStatus(str(winner.get("status", "pending")))
+            if winner_status != target_status:
+                return _error_response(
+                    409,
+                    "invalid_transition",
+                    f"Cannot change action from '{winner_status}' to '{target_status}'.",
+                )
+            changed = False
+            final_status = winner_status
+
+    summary = summarize_actions(store.list_actions(hh_id, anchor, now=now))
+    logger.info(
+        "Action confirmed",
+        extra={
+            "request_id": _request_id(),
+            "hh_ref": hash_household_ref(hh_id),
+            "action_id": action_id,
+            "status": str(final_status),
+            "changed": changed,
+        },
+    )
+    return _json_response(
+        200,
+        {
+            "action_id": action_id,
+            "status": str(final_status),
+            "changed": changed,
+            "updated_at": updated_iso,
+            "summary": summary.model_dump(),
+        },
+    )
 
 
 def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:

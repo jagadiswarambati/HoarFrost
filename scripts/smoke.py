@@ -264,6 +264,85 @@ def step_s5_run_call(api_url: str | None) -> str:
     return f"200 idempotent audio_status={audio_status}"
 
 
+@register("S7", "action confirm state machine (200, repeat, 409, 404, summary)", requires_live=True)
+def step_s7_action_confirm(api_url: str | None) -> str:
+    assert api_url is not None
+    base = api_url.rstrip("/")
+
+    # Use Kufri/Shimla (31.10, 77.26) so live winter forecast produces real frost actions
+    cold_profile = {**DEMO_PROFILE, "lat": 31.10, "lon": 77.26}
+    st_a, _, hh_a_body = _http_request(
+        f"{base}/households", method="POST", body=json.dumps(cold_profile)
+    )
+    if st_a != 201:
+        raise AssertionError(f"S7 create household A failed: {st_a} {hh_a_body}")
+    hh_a = str(hh_a_body["household_id"])
+
+    st_b, _, hh_b_body = _http_request(
+        f"{base}/households", method="POST", body=json.dumps(cold_profile)
+    )
+    if st_b != 201:
+        raise AssertionError(f"S7 create household B failed: {st_b} {hh_b_body}")
+    hh_b = str(hh_b_body["household_id"])
+
+    st_call, _, call_body = _http_request(
+        f"{base}/calls/{hh_a}/run", method="POST", body=json.dumps({"kind": "4pm"})
+    )
+    if st_call != 200:
+        raise AssertionError(f"S7 call run failed: {st_call} {call_body}")
+    actions = call_body.get("actions") or []
+    if not actions:
+        raise AssertionError(f"S7 expected at least 1 action on cold profile, got: {call_body}")
+    action_id = str(actions[0]["action_id"])
+
+    # 1. Confirm done -> 200
+    s1, _, b1 = _http_request(
+        f"{base}/actions/{hh_a}/{action_id}/confirm",
+        method="POST",
+        body=json.dumps({"status": "done"}),
+    )
+    if s1 != 200 or b1.get("status") != "done" or b1["summary"]["done"] != 1:
+        raise AssertionError(f"S7 done failed: {s1} {b1}")
+
+    # 2. Repeat done -> 200 same state
+    s2, _, b2 = _http_request(
+        f"{base}/actions/{hh_a}/{action_id}/confirm",
+        method="POST",
+        body=json.dumps({"status": "done"}),
+    )
+    if s2 != 200 or b2.get("status") != "done" or b2.get("changed") is not False:
+        raise AssertionError(f"S7 repeat done failed: {s2} {b2}")
+
+    # 3. Done -> skipped -> 409 invalid_transition
+    s3, _, b3 = _http_request(
+        f"{base}/actions/{hh_a}/{action_id}/confirm",
+        method="POST",
+        body=json.dumps({"status": "skipped"}),
+    )
+    if s3 != 409 or (b3.get("error") or {}).get("code") != "invalid_transition":
+        raise AssertionError(f"S7 409 failed: {s3} {b3}")
+
+    # 4. Unknown action id -> 404
+    s4, _, b4 = _http_request(
+        f"{base}/actions/{hh_a}/no_such_action/confirm",
+        method="POST",
+        body=json.dumps({"status": "done"}),
+    )
+    if s4 != 404:
+        raise AssertionError(f"S7 unknown action expected 404, got {s4} {b4}")
+
+    # 5. Another household's action id -> 404 (indistinguishable from unknown)
+    s5, _, b5 = _http_request(
+        f"{base}/actions/{hh_b}/{action_id}/confirm",
+        method="POST",
+        body=json.dumps({"status": "done"}),
+    )
+    if s5 != 404:
+        raise AssertionError(f"S7 cross-household expected 404, got {s5} {b5}")
+
+    return f"200/200/409/404/404 summary={b2['summary']['done']}/{b2['summary']['total']} done"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the Hoarfrost smoke ladder.")
     parser.add_argument("--api", default=None, help="Base URL of the deployed HTTP API")

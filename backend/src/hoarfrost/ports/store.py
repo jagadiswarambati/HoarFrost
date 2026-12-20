@@ -113,3 +113,29 @@ class Store(Protocol):
     ) -> None:
         """Create an action confirmation item under ``ACT#{anchor}#{action_id}``."""
         ...
+
+    def get_action(
+        self, household_id: str, anchor_date: date, action_id: str, *, now: datetime
+    ) -> dict[str, Any] | None:
+        """Return an action item if present and unexpired."""
+        ...
+
+    def list_actions(
+        self, household_id: str, anchor_date: date, *, now: datetime
+    ) -> list[dict[str, Any]]:
+        """Return all unexpired action items for ``household_id`` and ``anchor_date``."""
+        ...
+
+    def update_action_status(
+        self,
+        household_id: str,
+        anchor_date: date,
+        action_id: str,
+        *,
+        expected_status: str,
+        new_status: str,
+        updated_at: str,
+        ttl: int,
+    ) -> dict[str, Any]:
+        """Conditionally update an action's status; raises AlreadyExists on state mismatch."""
+        ...
