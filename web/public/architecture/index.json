@@ -1,6 +1,6 @@
 {
-  "architecture_sha256": "581b6f9b59a4a7b54bb82e6faf16ef1a4372e8a82433a2fdec642da66b74f1d4",
-  "generated_at_commit": "f13c6e3",
+  "architecture_sha256": "dc48036fba4cfa1284b7f91914d3f23d61b43948f9912ee2fc8d3bb4d23c95f6",
+  "generated_at_commit": "b8ac3eb",
   "renderer": "static-svg (docs/adr/0007-architecture-diagram-rendering.md)",
   "diagrams": [
     {

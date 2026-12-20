@@ -23,6 +23,7 @@ MAX_BODY_BYTES = 262_144  # 256 KB (RULES.md S-6)
 DAILY_CAPS: dict[str, int] = {
     "calls": 50,
     "questions": 30,
+    "history": 60,
 }
 
 

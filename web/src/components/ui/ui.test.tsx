@@ -76,8 +76,8 @@ describe("UI design system components (F0)", () => {
     render(<NavBar />);
     expect(screen.getByRole("link", { name: "Home" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Tonight" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Trends" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "How it works" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Trends" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Advisor" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
 

@@ -12,7 +12,7 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { key: "home", label: "Home", href: "/", enabled: true },
   { key: "tonight", label: "Tonight", href: "/tonight/", enabled: true },
-  { key: "trends", label: "Trends", href: "/trends/", enabled: false },
+  { key: "trends", label: "Trends", href: "/trends/", enabled: true },
   { key: "advisor", label: "Advisor", href: "/advisor/", enabled: false },
   { key: "architecture", label: "How it works", href: "/architecture/", enabled: true },
   { key: "signin", label: "Sign in", href: "/signin/", enabled: false },

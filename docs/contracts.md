@@ -112,6 +112,8 @@ Values are lowercase strings unless noted (`RiskLevel` is uppercase per `ARCHITE
 | Counter TTL | 2 days | L5 |
 | Daily call cap per household | 50 | `RULES.md` S-9, E16 |
 | Daily question cap per household | 30 | `RULES.md` S-9, E16 |
+| Daily history cap per household | 60 | F3, E16 |
+| History `days` query parameter | Integer `1` to `30` (default `14`) | F3, E55 |
 | Presigned GET URL expiry | At most 15 minutes (900 s) | `RULES.md` S-3 |
 | Presigned POST URL expiry | At most 2 minutes (120 s) | `RULES.md` S-3 |
 
@@ -148,3 +150,27 @@ All variables are listed in `.env.example` (names only). No secrets live in the 
 | `BEDROCK_TIMEOUT_SECONDS` | Lambda env | `8` | No |
 | `MAX_TEXT_CHARS` | Lambda env | `1500` | No |
 | `NEXT_PUBLIC_API_BASE` | Amplify Hosting build env / `web/.env.local` | `http://localhost:8000` | No |
+
+---
+
+## 8. History endpoint contract (F3, FR-10, E53–E57)
+
+- **Route:** `GET /households/{id}/history?days=14`
+- **Query parameter:** `days` — optional integer `1` to `30` (default `14`). Non-integer or out-of-range values return `400` with `code: "invalid_input"` (E55).
+- **Rate limit:** Per-household daily counter `history` (60 requests/day; `429 rate_limited`).
+- **Response (`200 OK`):**
+  - `nights[]` (oldest to newest, ending at `night_anchor_date(now)`):
+    - `date`: ISO date (`YYYY-MM-DD`, anchor date)
+    - `level`: `HIGH | WATCH | LOW | INSUFFICIENT_DATA`
+    - `min_temp_c`: `float | null` (rounded to 1 decimal place for display)
+    - `ground_temp_c`: `float | null` (rounded to 1 decimal place for display)
+    - `threshold_c`: `float | null`
+    - `data_source`: `"stored"` (unexpired `ASSESS#{anchor}#tonight`) or `"recomputed"` (Open-Meteo past weather run through the same pure `assess_night()` engine; **never** persisted as a live assessment)
+    - `actions_done`: `int`
+    - `actions_total`: `int`
+  - `summary`:
+    - `nights_at_risk`: `int` (count of nights with `level` in `HIGH`, `WATCH`)
+    - `coldest_night`: `str | null` (anchor date of the coldest night with numeric temperature)
+    - `coldest_temp_c`: `float | null` (`ground_temp_c`, rounded to 1 decimal place)
+    - `adherence_pct`: `float | null` (`done / total * 100` rounded to 1 decimal across nights with actions; `null` when total actions is `0`)
+  - `note`: plain-language honesty notice stating that past nights are recomputed from model weather data with the same rules, not sensor readings (and notes degraded mode if past weather failed, E54).

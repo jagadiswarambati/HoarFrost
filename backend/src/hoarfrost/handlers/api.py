@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
@@ -51,6 +51,11 @@ from hoarfrost.domain.advice import (
 )
 from hoarfrost.domain.config import load_thresholds
 from hoarfrost.domain.errors import NotFound, UpstreamUnavailable
+from hoarfrost.domain.history import (
+    build_history_response,
+    history_anchor_dates,
+    parse_history_days,
+)
 from hoarfrost.domain.households import (
     DAILY_CAPS,
     MAX_BODY_BYTES,
@@ -59,13 +64,13 @@ from hoarfrost.domain.households import (
     hash_household_ref,
     parse_household_id,
 )
-from hoarfrost.domain.models import Assessment, RiskLevel
+from hoarfrost.domain.models import Assessment, HourlyPoint, RiskLevel
 from hoarfrost.domain.modules import ModuleInput, ModuleResult, evaluate_modules, min_window_t2m_c
 from hoarfrost.domain.risk import RULES_VERSION, assess_night
 from hoarfrost.domain.timeutil import IST, night_anchor_date, night_window
 from hoarfrost.ports.clock import Clock
 from hoarfrost.ports.store import AlreadyExists, RateLimitExceeded, Store
-from hoarfrost.ports.weather import WeatherProvider, WeatherResult
+from hoarfrost.ports.weather import CACHE_TTL, CacheEntry, WeatherProvider, WeatherResult
 
 logger = Logger(service="hoarfrost")
 metrics = Metrics(namespace="Hoarfrost", service="hoarfrost")
@@ -82,6 +87,7 @@ ALLOWED_METHODS_BY_PATH: dict[str, frozenset[str]] = {
     "/scenarios": frozenset({"GET"}),
     "/households": frozenset({"POST"}),
     "/households/{id}": frozenset({"GET"}),
+    "/households/{id}/history": frozenset({"GET"}),
     "/tonight/{id}": frozenset({"GET"}),
     "/calls/{id}/run": frozenset({"POST"}),
     "/actions/{id}/{action_id}/confirm": frozenset({"POST"}),
@@ -291,6 +297,8 @@ def _match_allowed_methods(path: str) -> frozenset[str] | None:
     parts = [p for p in path.split("/") if p]
     if len(parts) == 2 and parts[0] in {"households", "tonight"}:
         return ALLOWED_METHODS_BY_PATH.get(f"/{parts[0]}/{{id}}")
+    if len(parts) == 3 and parts[0] == "households" and parts[2] == "history":
+        return ALLOWED_METHODS_BY_PATH.get("/households/{id}/history")
     if len(parts) == 3 and parts[0] == "calls" and parts[2] == "run":
         return ALLOWED_METHODS_BY_PATH.get("/calls/{id}/run")
     if len(parts) == 4 and parts[0] == "actions" and parts[3] == "confirm":
@@ -464,6 +472,130 @@ def get_household(household_id: str) -> Response[dict[str, Any]]:
         extra={"request_id": _request_id(), "hh_ref": hash_household_ref(hh_id)},
     )
     return _json_response(200, profile.model_dump(mode="json"))
+
+
+def _slice_window_points(points: tuple[HourlyPoint, ...], anchor: date) -> tuple[HourlyPoint, ...]:
+    win_start, win_end = night_window(anchor)
+    return tuple(p for p in points if win_start <= p.time.astimezone(IST) < win_end)
+
+
+@app.get("/households/<household_id>/history")
+def get_household_history(household_id: str) -> Response[dict[str, Any]]:
+    """Return past nights mixing unexpired stored assessments and recomputed weather (F3)."""
+    try:
+        hh_id = parse_household_id(household_id)
+    except ValueError:
+        return _error_response(400, "invalid_input", "Malformed household id.")
+
+    raw_days = app.current_event.get_query_string_value(name="days")
+    try:
+        days = parse_history_days(raw_days)
+    except ValueError:
+        return _error_response(400, "invalid_input", "Query param 'days' must be an integer 1..30.")
+
+    now = _CLOCK.now()
+    store = _get_store()
+    profile = store.get_household(hh_id, now=now)
+    if profile is None:
+        return _error_response(404, "not_found", "Household not found.")
+
+    yyyymmdd = now.astimezone(IST).strftime("%Y%m%d")
+    try:
+        store.increment_daily_counter(
+            hh_id,
+            yyyymmdd,
+            "history",
+            limit=DAILY_CAPS["history"],
+            ttl=int((now + COUNTER_TTL).timestamp()),
+            now=now,
+        )
+    except RateLimitExceeded:
+        return _error_response(429, "rate_limited", "Daily history limit reached.")
+
+    anchor_dates = history_anchor_dates(night_anchor_date(now), days)
+    stored_assessments: dict[date, dict[str, Any]] = {}
+    actions_by_date: dict[date, list[dict[str, Any]]] = {}
+    weather_by_date: dict[date, tuple[HourlyPoint, ...]] = {}
+    missing_weather_dates: list[date] = []
+
+    weather_cache = StoreWeatherCache(store, _CLOCK)
+    r_lat = round(profile.lat_rounded, 2)
+    r_lon = round(profile.lon_rounded, 2)
+
+    for anchor in anchor_dates:
+        actions_by_date[anchor] = store.list_actions(hh_id, anchor, now=now)
+        stored = store.get_assessment(hh_id, anchor, "tonight", now=now)
+        if stored is not None:
+            stored_assessments[anchor] = stored
+            continue
+        cached = weather_cache.get(r_lat, r_lon, anchor)
+        if cached is not None and not cached.is_expired(now):
+            weather_by_date[anchor] = cached.result.points
+        else:
+            missing_weather_dates.append(anchor)
+
+    weather_unavailable = False
+    if missing_weather_dates:
+        live_provider = _get_weather_live()
+        fetch_past = getattr(live_provider, "fetch_past_hourly", None)
+        if callable(fetch_past):
+            try:
+                bulk = fetch_past(r_lat, r_lon, past_days=min(92, days + 1))
+                for anchor in missing_weather_dates:
+                    sliced = _slice_window_points(bulk.points, anchor)
+                    if sliced:
+                        weather_by_date[anchor] = sliced
+                        slice_result = WeatherResult(
+                            points=sliced,
+                            source="live",
+                            fetched_at=bulk.fetched_at,
+                        )
+                        weather_cache.put(
+                            r_lat,
+                            r_lon,
+                            anchor,
+                            CacheEntry(
+                                result=slice_result,
+                                fetched_at=now,
+                                expires_at=now + CACHE_TTL,
+                            ),
+                        )
+            except UpstreamUnavailable:
+                weather_unavailable = True
+        else:
+            provider = CachingProvider(live=live_provider, cache=weather_cache, clock=_CLOCK)
+            for anchor in missing_weather_dates:
+                try:
+                    fetched = provider.get_window(r_lat, r_lon, anchor)
+                    weather_by_date[anchor] = fetched.points
+                except UpstreamUnavailable:
+                    weather_unavailable = True
+                    break
+
+    resp = build_history_response(
+        anchor_dates=anchor_dates,
+        stored_assessments=stored_assessments,
+        weather_by_date=weather_by_date,
+        actions_by_date=actions_by_date,
+        crops=profile.crops,
+        field_position=profile.field_position,
+        config=load_thresholds(),
+        weather_unavailable=weather_unavailable,
+    )
+    recomputed_count = sum(1 for n in resp.nights if n.data_source == "recomputed")
+    metrics.add_metric(name="HistoryRequests", unit=MetricUnit.Count, value=1)
+    logger.info(
+        "Household history fetched",
+        extra={
+            "request_id": _request_id(),
+            "hh_ref": hash_household_ref(hh_id),
+            "days": days,
+            "nights_count": len(resp.nights),
+            "recomputed_count": recomputed_count,
+            "weather_unavailable": weather_unavailable,
+        },
+    )
+    return _json_response(200, resp.model_dump(mode="json"))
 
 
 @app.get("/tonight/<household_id>")

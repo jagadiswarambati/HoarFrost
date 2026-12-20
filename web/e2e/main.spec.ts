@@ -437,3 +437,90 @@ test("/tonight/ passes axe in LOW, WATCH, HIGH, and INSUFFICIENT_DATA states (F2
     await page.unroute(`**/tonight/${HH_ID}*`);
   }
 });
+
+test("/trends/ renders heat strip, trend chart, honesty notice, passes axe, and fits 320px (F3)", async ({
+  page,
+}) => {
+  const nights = [
+    {
+      date: "2026-12-16",
+      level: "LOW",
+      min_temp_c: 9.2,
+      ground_temp_c: 6.8,
+      threshold_c: 1.0,
+      data_source: "recomputed",
+      actions_done: 0,
+      actions_total: 0,
+    },
+    {
+      date: "2026-12-17",
+      level: "WATCH",
+      min_temp_c: 4.5,
+      ground_temp_c: 1.9,
+      threshold_c: 1.0,
+      data_source: "recomputed",
+      actions_done: 0,
+      actions_total: 0,
+    },
+    {
+      date: "2026-12-18",
+      level: "HIGH",
+      min_temp_c: 2.1,
+      ground_temp_c: -0.9,
+      threshold_c: 1.0,
+      data_source: "recomputed",
+      actions_done: 0,
+      actions_total: 0,
+    },
+    {
+      date: "2026-12-19",
+      level: "HIGH",
+      min_temp_c: 1.8,
+      ground_temp_c: -1.2,
+      threshold_c: 1.0,
+      data_source: "stored",
+      actions_done: 2,
+      actions_total: 3,
+    },
+  ];
+
+  await page.route(`**/households/${HH_ID}/history*`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        nights,
+        summary: {
+          nights_at_risk: 3,
+          coldest_night: "2026-12-19",
+          coldest_temp_c: -1.2,
+          adherence_pct: 66.7,
+        },
+        note: "Past nights are recomputed from model weather data with the same rules, not sensor readings.",
+      }),
+    });
+  });
+
+  await page.goto(`/trends/?hh=${HH_ID}`);
+  await expect(page.getByRole("heading", { name: "Past cold-night trends" })).toBeVisible();
+  await expect(
+    page.getByText(
+      "Past nights are recomputed from model weather data with the same rules, not sensor readings."
+    )
+  ).toBeVisible();
+  await expect(
+    page.getByText("2 of the last 4 nights were HIGH risk; the coldest was -1.2 °C on 19 Dec.")
+  ).toBeVisible();
+  await expect(page.getByRole("listitem")).toHaveCount(4);
+
+  await page.getByRole("button", { name: "Show as table" }).click();
+  await expect(page.getByRole("button", { name: "Hide table" })).toBeVisible();
+
+  const axe = await new AxeBuilder({ page }).analyze();
+  const serious = axe.violations.filter((v) => ["serious", "critical"].includes(v.impact ?? ""));
+  expect(serious).toEqual([]);
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(scrollWidth).toBeLessThanOrEqual(321);
+});

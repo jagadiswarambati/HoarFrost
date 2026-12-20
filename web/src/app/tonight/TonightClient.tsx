@@ -220,6 +220,12 @@ export function TonightClient() {
             <option value="4pm">4 PM (crop &amp; livestock)</option>
             <option value="8pm">8 PM (includes heater safety)</option>
           </select>
+          <Link
+            href={`/trends/?hh=${encodeURIComponent(householdId)}`}
+            className="btn btn-secondary"
+          >
+            Past 14 nights
+          </Link>
         </section>
       )}
 

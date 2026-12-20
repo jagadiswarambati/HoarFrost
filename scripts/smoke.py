@@ -526,6 +526,44 @@ def step_s16_bg_assets(api_url: str | None) -> str:
     return f"{len(slides)} slides (640w+1280w) credited and <= 200 KB"
 
 
+@register("S17", "history returns 14 nights; days=0 and days=99 return 400", requires_live=True)
+def step_s17_history(api_url: str | None) -> str:
+    assert api_url is not None
+    base = api_url.rstrip("/")
+    hh_id = _STATE.get("household_id")
+    if not hh_id:
+        st, _, created = _http_request(
+            f"{base}/households", method="POST", body=json.dumps(DEMO_PROFILE)
+        )
+        if st != 201:
+            raise AssertionError(f"S17 helper create failed: {st} {created}")
+        hh_id = str(created["household_id"])
+        _STATE["household_id"] = hh_id
+
+    st_ok, _, body_ok = _http_request(f"{base}/households/{hh_id}/history", method="GET")
+    if st_ok != 200:
+        raise AssertionError(f"S17 GET history expected 200, got {st_ok}: {body_ok}")
+    nights = body_ok.get("nights") or []
+    if len(nights) != 14:
+        raise AssertionError(f"S17 expected 14 nights, got {len(nights)}")
+    if "not sensor readings" not in str(body_ok.get("note", "")).lower():
+        raise AssertionError(f"S17 missing honesty note: {body_ok.get('note')!r}")
+    summary = body_ok.get("summary") or {}
+    for key in ("nights_at_risk", "coldest_night", "coldest_temp_c", "adherence_pct"):
+        if key not in summary:
+            raise AssertionError(f"S17 missing summary key {key!r}")
+
+    for bad_days in ("0", "99"):
+        st_bad, _, body_bad = _http_request(
+            f"{base}/households/{hh_id}/history?days={bad_days}", method="GET"
+        )
+        if st_bad != 400:
+            raise AssertionError(f"S17 days={bad_days} expected 400, got {st_bad}: {body_bad}")
+        _assert_error_model(body_bad, f"S17:days={bad_days}")
+
+    return f"14 nights, nights_at_risk={summary['nights_at_risk']}, days=0/99 -> 400"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the Hoarfrost smoke ladder.")
     parser.add_argument("--api", default=None, help="Base URL of the deployed HTTP API")

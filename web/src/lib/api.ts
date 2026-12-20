@@ -174,6 +174,30 @@ export interface CallRunResponse {
   generated_at: string;
 }
 
+export interface HistoryNight {
+  date: string;
+  level: RiskLevel;
+  min_temp_c: number | null;
+  ground_temp_c: number | null;
+  threshold_c: number | null;
+  data_source: "stored" | "recomputed";
+  actions_done: number;
+  actions_total: number;
+}
+
+export interface HistorySummary {
+  nights_at_risk: number;
+  coldest_night: string | null;
+  coldest_temp_c: number | null;
+  adherence_pct: number | null;
+}
+
+export interface HistoryResponse {
+  nights: HistoryNight[];
+  summary: HistorySummary;
+  note: string;
+}
+
 export const DEMO_HOUSEHOLD_PAYLOAD: HouseholdCreatePayload = {
   first_name: "Ramesh",
   language: "hi-IN",
@@ -285,5 +309,11 @@ export async function confirmAction(
       method: "POST",
       body: JSON.stringify({ status }),
     }
+  );
+}
+
+export async function getHistory(householdId: string, days = 14): Promise<HistoryResponse> {
+  return requestJson<HistoryResponse>(
+    `/households/${encodeURIComponent(householdId)}/history?days=${encodeURIComponent(String(days))}`
   );
 }

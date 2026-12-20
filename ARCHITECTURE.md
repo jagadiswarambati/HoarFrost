@@ -152,7 +152,7 @@ erDiagram
     COUNTER {
         string PK "HH#uuid4"
         string SK "COUNTER#yyyymmdd#name"
-        number count "calls 50, questions 30"
+        number count "calls 50, questions 30, history 60"
         number ttl "2 days"
     }
 ```
@@ -215,6 +215,7 @@ Household IDs are random UUID4 capability tokens (no login), expiring after 14 d
 | `/scenarios` | `GET` | L9 | List replay weather fixtures |
 | `/households` | `POST` | L5 | Create a data-minimised household profile |
 | `/households/{id}` | `GET` | L5 | Read a household profile |
+| `/households/{id}/history` | `GET` | F3 | Past nights (stored + recomputed model weather, `?days=1..30`) |
 | `/tonight/{id}` | `GET` | L5, L9, L10 | Explained assessment, `data_source`, `modules[]` (`?scenario=&kind=`) |
 | `/calls/{id}/run` | `POST` | L6, L9, L10 | Generate idempotent simulated call and cached Polly MP3 |
 | `/actions/{id}/{action_id}/confirm` | `POST` | L8 | Mark an action `done` or `skipped` (idempotent, `409` on reversal) |

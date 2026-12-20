@@ -89,7 +89,7 @@ Resources:
                 Action:
                   - xray:PutTraceSegments
                   - xray:PutTelemetryRecords
-                Resource: "*"
+                Resource: "*" # X-Ray segment submission does not support resource-level ARNs.
               - Sid: HoarfrostTableAccess
                 Effect: Allow
                 Action:
@@ -103,7 +103,7 @@ Resources:
                 Effect: Allow
                 Action:
                   - polly:SynthesizeSpeech
-                Resource: "*"
+                Resource: "*" # Polly SynthesizeSpeech does not support resource-level ARNs.
               - Sid: AudioObjectReadWrite
                 Effect: Allow
                 Action:
@@ -164,6 +164,12 @@ Resources:
           Properties:
             ApiId: !Ref HoarfrostHttpApi
             Path: /households/{id}
+            Method: GET
+        HouseholdHistoryGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HoarfrostHttpApi
+            Path: /households/{id}/history
             Method: GET
         TonightGet:
           Type: HttpApi

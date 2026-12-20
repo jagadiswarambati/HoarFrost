@@ -146,7 +146,9 @@ class OpenMeteoProvider:
         self._sleep = sleep
         self._jitter = jitter
 
-    def _build_url(self, lat: float, lon: float) -> str:
+    def _build_url(
+        self, lat: float, lon: float, *, past_days: int = 1, forecast_days: int = 3
+    ) -> str:
         params = urllib.parse.urlencode(
             {
                 "latitude": round(lat, 2),
@@ -154,16 +156,13 @@ class OpenMeteoProvider:
                 "hourly": ",".join(HOURLY_FIELDS),
                 "wind_speed_unit": "ms",
                 "timezone": "Asia/Kolkata",
-                "past_days": 1,
-                "forecast_days": 3,
+                "past_days": past_days,
+                "forecast_days": forecast_days,
             }
         )
         return f"{self._base_url}?{params}"
 
-    def get_window(self, lat: float, lon: float, anchor_date: date) -> WeatherResult:
-        """Fetch hourly forecast points covering ``anchor_date``'s night window (units: °C, m/s)."""
-        _ = anchor_date
-        url = self._build_url(lat, lon)
+    def _fetch_url(self, url: str) -> WeatherResult:
         last_error: str = "unknown error"
 
         for attempt in range(self._max_retries + 1):
@@ -201,3 +200,13 @@ class OpenMeteoProvider:
             )
 
         raise UpstreamUnavailable(f"Open-Meteo unavailable: {last_error}")
+
+    def get_window(self, lat: float, lon: float, anchor_date: date) -> WeatherResult:
+        """Fetch hourly forecast points covering ``anchor_date``'s night window (units: °C, m/s)."""
+        _ = anchor_date
+        return self._fetch_url(self._build_url(lat, lon, past_days=1, forecast_days=3))
+
+    def fetch_past_hourly(self, lat: float, lon: float, *, past_days: int) -> WeatherResult:
+        """Fetch past hourly model weather via Open-Meteo forecast ``past_days`` (1..92)."""
+        clamped = max(1, min(92, int(past_days)))
+        return self._fetch_url(self._build_url(lat, lon, past_days=clamped, forecast_days=1))
