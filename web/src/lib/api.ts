@@ -110,6 +110,15 @@ export interface ModuleResult {
   actions: ActionItem[];
 }
 
+export interface HourlyPoint {
+  time: string;
+  temp_2m_c: number | null;
+  dew_point_c: number | null;
+  cloud_cover_pct: number | null;
+  wind_ms: number | null;
+  soil_temp_c?: number | null;
+}
+
 export interface TonightResponse {
   household_id: string;
   anchor_date: string;
@@ -122,6 +131,7 @@ export interface TonightResponse {
   assessment: Assessment;
   advice: AdviceSummary;
   warnings: string[];
+  inputs?: HourlyPoint[];
   scenario?: ScenarioInfo | null;
   modules?: ModuleResult[];
 }

@@ -1,15 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { CallPlayer } from "@/components/CallPlayer";
 import { ModuleCard } from "@/components/ModuleCard";
+import { NightChart } from "@/components/NightChart";
 import { ProfileCard } from "@/components/ProfileCard";
 import { ReplayBanner } from "@/components/ReplayBanner";
 import { TonightPanel } from "@/components/TonightPanel";
+import { WhatIfSlider } from "@/components/WhatIfSlider";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { Toast } from "@/components/ui/Toast";
 import {
   ApiError,
+  DEMO_HOUSEHOLD_PAYLOAD,
+  createHousehold,
   getHousehold,
   getTonight,
   listScenarios,
@@ -19,6 +29,7 @@ import {
 } from "@/lib/api";
 
 export function TonightClient() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const householdId = searchParams.get("hh")?.trim() ?? "";
   const initialScenario = searchParams.get("scenario")?.trim() || null;
@@ -31,12 +42,26 @@ export function TonightClient() {
   const [tonight, setTonight] = useState<TonightResponse | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ status: number; message: string; requestId: string } | null>(
+    null
+  );
+  const [offline, setOffline] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
   const requestKey = `${householdId}:${selectedScenario ?? "live"}:${selectedKind}:${reloadCount}`;
   const loading = Boolean(householdId) && loadedKey !== requestKey;
+
+  useEffect(() => {
+    const syncOnline = () => setOffline(!navigator.onLine);
+    syncOnline();
+    window.addEventListener("online", syncOnline);
+    window.addEventListener("offline", syncOnline);
+    return () => {
+      window.removeEventListener("online", syncOnline);
+      window.removeEventListener("offline", syncOnline);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -81,13 +106,15 @@ export function TonightClient() {
       })
       .catch((err: unknown) => {
         if (!active) return;
-        const message =
-          err instanceof ApiError
-            ? err.message
-            : "Could not load tonight's forecast. Check your connection and try again.";
-        setError(message);
+        if (err instanceof ApiError) {
+          setError({ status: err.status, message: err.message, requestId: err.requestId });
+          setStatusMessage(err.message);
+        } else {
+          const message = "Could not load tonight's forecast. Check your connection and try again.";
+          setError({ status: 0, message, requestId: "none" });
+          setStatusMessage(message);
+        }
         setLoadedKey(key);
-        setStatusMessage(message);
       });
 
     return () => {
@@ -128,17 +155,37 @@ export function TonightClient() {
     setReloadCount((c) => c + 1);
   }
 
-  const displayError = householdId
-    ? error
-    : "No household id was provided. Start from the home page to try the demo.";
+  async function handleStartDemo() {
+    try {
+      const { household_id } = await createHousehold(DEMO_HOUSEHOLD_PAYLOAD);
+      router.push(`/tonight/?hh=${encodeURIComponent(household_id)}`);
+    } catch {
+      handleRetry();
+    }
+  }
 
   const replayActive = tonight?.data_source === "replay" && Boolean(tonight.scenario);
+  const canWhatIf =
+    tonight &&
+    tonight.assessment.level !== "INSUFFICIENT_DATA" &&
+    tonight.assessment.t_2m_c !== null &&
+    tonight.assessment.cloud_pct !== null &&
+    tonight.assessment.wind_ms !== null &&
+    tonight.assessment.threshold_c !== null;
 
   return (
     <div>
       {replayActive && tonight?.scenario && <ReplayBanner scenario={tonight.scenario} />}
 
-      <h1 className="hero-title">Tonight&apos;s cold-night plan</h1>
+      {offline && (
+        <Toast tone="watch">
+          You appear to be offline. Cached view may be stale until your connection returns.
+        </Toast>
+      )}
+
+      <h1 className="hero-title" style={{ fontSize: "clamp(1.75rem, 4vw, 2.5rem)" }}>
+        Tonight&apos;s cold-night plan
+      </h1>
 
       {householdId && (
         <section className="mode-selector" aria-label="Weather data mode">
@@ -180,61 +227,116 @@ export function TonightClient() {
         {statusMessage}
       </div>
 
+      {!householdId && (
+        <EmptyState
+          title="No household selected"
+          message="Start from the home page or click Try the demo to create a temporary household profile."
+          action={
+            <div className="badge-row">
+              <Button variant="primary" onClick={handleStartDemo}>
+                Try the demo
+              </Button>
+              <Link href="/" className="btn btn-secondary">
+                Back to home
+              </Link>
+            </div>
+          }
+        />
+      )}
+
       {loading && (
-        <section className="card" aria-busy="true">
-          <p>Loading tonight&apos;s weather assessment…</p>
-          <div className="skeleton" aria-hidden="true" />
-          <div className="skeleton" aria-hidden="true" />
-          <div className="skeleton skeleton-short" aria-hidden="true" />
-        </section>
+        <Card>
+          <p className="muted-text">Loading tonight&apos;s weather assessment…</p>
+          <Skeleton lines={4} label="Loading tonight's assessment" />
+        </Card>
       )}
 
-      {!loading && displayError && (
-        <section className="error-box" role="alert">
-          <p>{displayError}</p>
-          <div className="badge-row">
-            {householdId && (
-              <>
-                <button type="button" className="btn btn-secondary" onClick={handleRetry}>
-                  Retry
-                </button>
-                {selectedScenario && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => handleModeChange("")}
-                  >
-                    Back to live mode
-                  </button>
-                )}
-              </>
-            )}
-            <Link href="/" className="btn btn-primary">
-              Back to home
-            </Link>
-          </div>
-        </section>
+      {!loading && householdId && error?.status === 404 && (
+        <EmptyState
+          title="Household not found or expired"
+          message="Demo households expire automatically after 14 days. Create a fresh demo profile to check tonight's forecast."
+          action={
+            <div className="badge-row">
+              <Button variant="primary" onClick={handleStartDemo}>
+                Try the demo
+              </Button>
+              {selectedScenario && (
+                <Button variant="secondary" onClick={() => handleModeChange("")}>
+                  Back to live mode
+                </Button>
+              )}
+              <Link href="/" className="btn btn-secondary">
+                Back to home
+              </Link>
+            </div>
+          }
+        />
       )}
 
-      {!loading && !displayError && profile && tonight && (
+      {!loading && householdId && error && error.status !== 404 && (
+        <ErrorState
+          title="Could not load tonight's forecast"
+          message={error.message}
+          requestId={error.requestId !== "none" ? error.requestId : undefined}
+          action={
+            <div className="badge-row">
+              <Button variant="secondary" onClick={handleRetry}>
+                Retry
+              </Button>
+              {selectedScenario && (
+                <Button variant="secondary" onClick={() => handleModeChange("")}>
+                  Back to live mode
+                </Button>
+              )}
+              <Link href="/" className="btn btn-primary">
+                Back to home
+              </Link>
+            </div>
+          }
+        />
+      )}
+
+      {!loading && !error && profile && tonight && (
         <>
-          <ProfileCard profile={profile} />
-          <TonightPanel data={tonight} headingRef={headingRef} />
+          <TonightPanel data={tonight} profile={profile} headingRef={headingRef} />
+
+          {tonight.inputs && tonight.inputs.length > 0 && (
+            <NightChart
+              inputs={tonight.inputs}
+              thresholdC={tonight.assessment.threshold_c}
+              fieldPosition={profile.field_position}
+            />
+          )}
+
+          {canWhatIf && (
+            <WhatIfSlider
+              key={`${tonight.anchor_date}:${tonight.data_source}:${selectedScenario ?? "live"}`}
+              baseTemp2mC={tonight.assessment.t_2m_c!}
+              initialCloudPct={tonight.assessment.cloud_pct!}
+              initialWindMs={tonight.assessment.wind_ms!}
+              thresholdC={tonight.assessment.threshold_c!}
+              fieldPosition={profile.field_position}
+            />
+          )}
+
           {tonight.modules && tonight.modules.length > 0 ? (
             tonight.modules.map((mod) => <ModuleCard key={mod.name} module={mod} />)
           ) : !tonight.assessment.cold_risk && tonight.assessment.level !== "INSUFFICIENT_DATA" ? (
-            <section className="card" aria-label="Cold-night modules">
-              <p className="lead">
+            <Card aria-label="Cold-night modules">
+              <p className="lead" style={{ marginBottom: 0 }}>
                 No cold risk tonight — no frost, livestock, or heater actions are needed.
               </p>
-            </section>
+            </Card>
           ) : null}
+
           <CallPlayer
             key={`${selectedScenario ?? "live"}:${selectedKind}`}
             householdId={profile.household_id}
             scenario={selectedScenario}
             kind={selectedKind}
           />
+
+          <ProfileCard profile={profile} />
         </>
       )}
     </div>

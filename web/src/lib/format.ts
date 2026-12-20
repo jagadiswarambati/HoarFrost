@@ -9,6 +9,34 @@ const istTimeFormatter = new Intl.DateTimeFormat("en-IN", {
   hour12: true,
 });
 
+const istHourFormatter = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+const istDateFormatter = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
+
+export function formatIstHour(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return "—";
+  return istHourFormatter.format(dt);
+}
+
+export function formatIstDateLabel(iso: string | null | undefined): string {
+  if (!iso) return "Tonight";
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return "Tonight";
+  return `Tonight, ${istDateFormatter.format(dt)}`;
+}
+
 export function formatIst(iso: string | null | undefined): string {
   if (!iso) return "Not available";
   const dt = new Date(iso);

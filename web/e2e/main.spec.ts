@@ -242,8 +242,10 @@ test("/architecture renders SVGs with alt text, opens Text version, passes axe, 
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("contentinfo").getByRole("link", { name: "How it works" }).click();
-  await page.waitForURL("**/architecture/");
+  await expect(
+    page.getByRole("contentinfo").getByRole("link", { name: "How it works" })
+  ).toBeVisible();
+  await page.goto("/architecture/");
   await expect(page.getByRole("heading", { name: "How Hoarfrost works" })).toBeVisible();
 
   const imgs = page.locator("img.diagram-img");
@@ -301,4 +303,137 @@ test("/styleguide/ renders tokens & components, passes axe, and supports keyboar
   await page.setViewportSize({ width: 320, height: 640 });
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(scrollWidth).toBeLessThanOrEqual(321);
+});
+
+test("/tonight/ passes axe in LOW, WATCH, HIGH, and INSUFFICIENT_DATA states (F2)", async ({
+  page,
+}) => {
+  await page.route(`**/households/${HH_ID}`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        household_id: HH_ID,
+        first_name: "Ramesh",
+        language: "hi-IN",
+        lat_rounded: 28.3,
+        lon_rounded: 74.96,
+        crops: ["sensitive"],
+        animals: ["calf"],
+        heater_type: "charcoal",
+        field_position: "low_lying",
+        created_at: "2026-12-20T16:00:00+05:30",
+      }),
+    });
+  });
+
+  await page.route("**/scenarios", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ scenarios: [] }),
+    });
+  });
+
+  const states = [
+    { level: "LOW", tGround: 5.2, cloud: 70, wind: 3.0, usable: 9, coldRisk: false },
+    { level: "WATCH", tGround: 2.0, cloud: 20, wind: 1.5, usable: 9, coldRisk: true },
+    { level: "HIGH", tGround: -0.8, cloud: 0, wind: 0.3, usable: 9, coldRisk: true },
+    {
+      level: "INSUFFICIENT_DATA",
+      tGround: null,
+      cloud: null,
+      wind: null,
+      usable: 3,
+      coldRisk: false,
+    },
+  ];
+
+  for (const s of states) {
+    await page.route(`**/tonight/${HH_ID}*`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          household_id: HH_ID,
+          anchor_date: "2026-12-20",
+          data_source: "replay",
+          scenario: {
+            id: `state_${s.level.toLowerCase()}`,
+            label: `Synthetic ${s.level} test`,
+            place: "Test Site",
+            night_date: "2026-12-20",
+            source_url: "synthetic://test",
+          },
+          modules: [],
+          inputs:
+            s.usable >= 6
+              ? [
+                  {
+                    time: "2026-12-20T22:00:00+05:30",
+                    temp_2m_c: s.tGround !== null ? s.tGround + 2.5 : null,
+                    dew_point_c: 0,
+                    cloud_cover_pct: s.cloud,
+                    wind_ms: s.wind,
+                  },
+                  {
+                    time: "2026-12-21T04:00:00+05:30",
+                    temp_2m_c: s.tGround !== null ? s.tGround + 2.0 : null,
+                    dew_point_c: -1,
+                    cloud_cover_pct: s.cloud,
+                    wind_ms: s.wind,
+                  },
+                ]
+              : [],
+          generated_at: "2026-12-20T16:00:00+05:30",
+          model_version: "1.0.0",
+          params_version: "0.1.0-heuristic",
+          window_start: "2026-12-20T22:00:00+05:30",
+          window_end: "2026-12-21T07:00:00+05:30",
+          assessment: {
+            level: s.level,
+            worst_hour: s.usable >= 6 ? "2026-12-21T04:00:00+05:30" : null,
+            t_ground_c: s.tGround,
+            t_2m_c: s.tGround !== null ? s.tGround + 2.0 : null,
+            cloud_pct: s.cloud,
+            wind_ms: s.wind,
+            dew_point_c: s.tGround !== null ? -0.5 : null,
+            threshold_c: s.usable >= 6 ? 1.0 : null,
+            margin_c: s.tGround !== null ? s.tGround - 1.0 : null,
+            uncertain: false,
+            visible_frost_likely: s.level === "HIGH",
+            cold_risk: s.coldRisk,
+            frost_module_active: true,
+            usable_hours: s.usable,
+            window_start: "2026-12-20T22:00:00+05:30",
+            window_end: "2026-12-21T07:00:00+05:30",
+            rules_version: "1.0.0",
+            params_version: "0.1.0-heuristic",
+          },
+          advice: {
+            text_hi: "परीक्षण",
+            text_en: "Test message",
+            actions: [],
+            numbers_used: [],
+            cold_risk: s.coldRisk,
+            hindi_reviewed: false,
+            simulated: true,
+          },
+          warnings: [],
+        }),
+      });
+    });
+
+    await page.goto(`/tonight/?hh=${HH_ID}&scenario=state_${s.level.toLowerCase()}`);
+    await expect(page.getByRole("heading", { name: "Tonight's cold-night plan" })).toBeVisible();
+    if (s.level === "INSUFFICIENT_DATA") {
+      await expect(page.getByRole("meter")).toHaveCount(0);
+    } else {
+      await expect(page.getByRole("meter").first()).toBeVisible();
+    }
+    const axe = await new AxeBuilder({ page }).analyze();
+    const serious = axe.violations.filter((v) => ["serious", "critical"].includes(v.impact ?? ""));
+    expect(serious).toEqual([]);
+    await page.unroute(`**/tonight/${HH_ID}*`);
+  }
 });

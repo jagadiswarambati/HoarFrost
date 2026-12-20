@@ -16,7 +16,11 @@ export function Toast({
           ? "toast toast-high"
           : "toast";
   return (
-    <div className={cls} role="status" aria-live="polite">
+    <div
+      className={cls}
+      role={tone === "high" ? "alert" : "status"}
+      aria-live={tone === "high" ? "assertive" : "polite"}
+    >
       {children}
     </div>
   );

@@ -75,12 +75,36 @@ describe("TonightPanel", () => {
   it("renders risk level text+icon, source badge, numbers table, and IST window", () => {
     render(<TonightPanel data={sampleTonight} />);
     expect(screen.getByText("High frost risk")).toBeInTheDocument();
+    expect(screen.getByRole("meter")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Share on WhatsApp" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("https://wa.me/?text=")
+    );
     expect(screen.getByText("Source: Cached forecast (< 12 h)")).toBeInTheDocument();
     expect(screen.getByText(/Heuristic estimate/i)).toBeInTheDocument();
     expect(screen.getByText("0.2 °C")).toBeInTheDocument();
     expect(screen.getByText("5 %")).toBeInTheDocument();
     expect(screen.getByText("0.5 m/s")).toBeInTheDocument();
     expect(screen.getAllByText(/IST/).length).toBeGreaterThan(0);
+  });
+
+  it("hides the frost-o-meter when level is INSUFFICIENT_DATA (E48)", () => {
+    render(
+      <TonightPanel
+        data={{
+          ...sampleTonight,
+          assessment: {
+            ...sampleTonight.assessment,
+            level: "INSUFFICIENT_DATA",
+            t_ground_c: null,
+            threshold_c: null,
+            usable_hours: 3,
+          },
+        }}
+      />
+    );
+    expect(screen.queryByRole("meter")).not.toBeInTheDocument();
+    expect(screen.getByText("Insufficient data")).toBeInTheDocument();
   });
 });
 

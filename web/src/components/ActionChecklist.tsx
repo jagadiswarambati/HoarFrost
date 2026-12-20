@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Toast } from "@/components/ui/Toast";
 import { ApiError, confirmAction, type CallAction } from "@/lib/api";
 
 interface ActionChecklistProps {
@@ -14,14 +15,19 @@ export function ActionChecklist({ householdId, initialActions }: ActionChecklist
   const [error, setError] = useState<string | null>(null);
   const [liveMessage, setLiveMessage] = useState("");
 
+  const total = actions.length;
   const doneCount = actions.filter((a) => a.status === "done").length;
   const skippedCount = actions.filter((a) => a.status === "skipped").length;
+  const settledCount = doneCount + skippedCount;
+  const progressPct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+  const radius = 20;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - progressPct / 100);
 
   async function handleConfirm(actionId: string, target: "done" | "skipped") {
     const previous = actions;
     setError(null);
     setSavingId(actionId);
-    // Optimistic update while keeping focus on the pressed button
     setActions((curr) =>
       curr.map((item) => (item.action_id === actionId ? { ...item, status: target } : item))
     );
@@ -32,7 +38,6 @@ export function ActionChecklist({ householdId, initialActions }: ActionChecklist
       );
       setLiveMessage("Saved");
     } catch (err) {
-      // Roll back optimistic state on error or 409 invalid_transition
       setActions(previous);
       const message =
         err instanceof ApiError
@@ -47,35 +52,72 @@ export function ActionChecklist({ householdId, initialActions }: ActionChecklist
 
   return (
     <div className="transcript-block">
-      <p className="transcript-label">Suggested actions before dark</p>
-      <p className="lead" style={{ marginBottom: "0.75rem" }}>
-        <strong>
-          {doneCount} of {actions.length} actions done
-        </strong>
-        {skippedCount > 0 ? ` (${skippedCount} skipped)` : ""}
-      </p>
+      <div className="checklist-header">
+        <svg
+          className="progress-ring"
+          width="52"
+          height="52"
+          viewBox="0 0 52 52"
+          aria-hidden="true"
+        >
+          <circle cx="26" cy="26" r={radius} fill="none" stroke="#1b2a44" strokeWidth="6" />
+          <circle
+            cx="26"
+            cy="26"
+            r={radius}
+            fill="none"
+            stroke="#5ee28a"
+            strokeWidth="6"
+            strokeDasharray={circumference}
+            strokeDashoffset={dashOffset}
+            strokeLinecap="round"
+            transform="rotate(-90 26 26)"
+          />
+        </svg>
+        <div>
+          <p className="transcript-label" style={{ marginBottom: "0.2rem" }}>
+            Suggested actions before dark
+          </p>
+          <p className="lead" style={{ marginBottom: 0 }}>
+            <strong>
+              {doneCount} of {total} actions done
+            </strong>
+            {skippedCount > 0 ? ` (${skippedCount} skipped)` : ""}
+          </p>
+        </div>
+      </div>
 
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {liveMessage}
       </div>
 
-      {error && (
-        <p className="error-box" role="alert">
-          {error}
-        </p>
+      {error && <Toast tone="high">{error}</Toast>}
+
+      {total > 0 && settledCount === total && (
+        <Toast tone="low">All listed evening steps have been recorded for tonight.</Toast>
       )}
 
-      <ol className="actions-list">
+      <ol className="action-cards">
         {actions.map((action) => {
           const isSaving = savingId === action.action_id;
           const isDone = action.status === "done";
           const isSkipped = action.status === "skipped";
           return (
-            <li key={action.action_id} style={{ marginBottom: "1rem" }}>
-              <p style={{ margin: "0 0 0.4rem" }}>
-                <span lang="hi">{action.text_hi}</span> <span lang="en">({action.text_en})</span>
-                {action.status !== "pending" && <span> — Status: {action.status}</span>}
-              </p>
+            <li key={action.action_id} className="action-card">
+              <div className="action-card-body">
+                <span className="action-icon" aria-hidden="true">
+                  {isDone ? "✓" : isSkipped ? "–" : action.rank}
+                </span>
+                <div>
+                  <p lang="hi" className="module-action-text">
+                    {action.text_hi}
+                  </p>
+                  <p lang="en" className="module-action-sub">
+                    {action.text_en}
+                    {action.status !== "pending" ? ` — Status: ${action.status}` : ""}
+                  </p>
+                </div>
+              </div>
               <div className="badge-row" style={{ marginBottom: 0 }}>
                 <button
                   type="button"

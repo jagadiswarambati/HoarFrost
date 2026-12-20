@@ -40,6 +40,14 @@ export function ModuleCard({ module }: { module: ModuleResult }) {
               <p lang="en" className="module-action-sub">
                 {action.text_en}
               </p>
+              {action.source && action.source.startsWith("https://") && (
+                <p className="module-action-sub">
+                  Source:{" "}
+                  <a href={action.source} target="_blank" rel="noopener noreferrer">
+                    {action.source.replace(/^https?:\/\//, "").split("/")[0]}
+                  </a>
+                </p>
+              )}
             </li>
           ))}
         </ol>

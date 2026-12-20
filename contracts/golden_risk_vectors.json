@@ -1,0 +1,333 @@
+{
+  "params": {
+    "rad_coeff_a_c": 3.0,
+    "wind_scale_b_ms": 4.0,
+    "watch_margin_c": 1.5
+  },
+  "vectors": [
+    {
+      "temp_2m_c": 2.4,
+      "cloud_cover_pct": 0.0,
+      "wind_ms": 0.3,
+      "site_adjust_c": 1.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": -1.375,
+      "expected_level": "HIGH"
+    },
+    {
+      "temp_2m_c": 3.0,
+      "cloud_cover_pct": 0.0,
+      "wind_ms": 0.0,
+      "site_adjust_c": 0.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 0.0,
+      "expected_level": "HIGH"
+    },
+    {
+      "temp_2m_c": 3.0,
+      "cloud_cover_pct": 0.0,
+      "wind_ms": 0.0,
+      "site_adjust_c": 1.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": -1.0,
+      "expected_level": "HIGH"
+    },
+    {
+      "temp_2m_c": 3.0,
+      "cloud_cover_pct": 0.0,
+      "wind_ms": 0.0,
+      "site_adjust_c": 2.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": -2.0,
+      "expected_level": "HIGH"
+    },
+    {
+      "temp_2m_c": 3.0,
+      "cloud_cover_pct": 100.0,
+      "wind_ms": 0.0,
+      "site_adjust_c": 0.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 3.0,
+      "expected_level": "LOW"
+    },
+    {
+      "temp_2m_c": 3.0,
+      "cloud_cover_pct": 0.0,
+      "wind_ms": 4.0,
+      "site_adjust_c": 0.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 3.0,
+      "expected_level": "LOW"
+    },
+    {
+      "temp_2m_c": 3.0,
+      "cloud_cover_pct": 0.0,
+      "wind_ms": 8.0,
+      "site_adjust_c": 0.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 3.0,
+      "expected_level": "LOW"
+    },
+    {
+      "temp_2m_c": 5.5,
+      "cloud_cover_pct": 10.0,
+      "wind_ms": 1.0,
+      "site_adjust_c": 1.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 2.475,
+      "expected_level": "WATCH"
+    },
+    {
+      "temp_2m_c": 4.0,
+      "cloud_cover_pct": 0.0,
+      "wind_ms": 0.0,
+      "site_adjust_c": 0.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 1.0,
+      "expected_level": "HIGH"
+    },
+    {
+      "temp_2m_c": 5.5,
+      "cloud_cover_pct": 0.0,
+      "wind_ms": 0.0,
+      "site_adjust_c": 0.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 2.5,
+      "expected_level": "WATCH"
+    },
+    {
+      "temp_2m_c": 5.6,
+      "cloud_cover_pct": 0.0,
+      "wind_ms": 0.0,
+      "site_adjust_c": 0.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 2.6,
+      "expected_level": "LOW"
+    },
+    {
+      "temp_2m_c": 2.5,
+      "cloud_cover_pct": 50.0,
+      "wind_ms": 2.0,
+      "site_adjust_c": 0.0,
+      "threshold_c": 0.0,
+      "expected_t_ground_c": 1.75,
+      "expected_level": "LOW"
+    },
+    {
+      "temp_2m_c": 2.5,
+      "cloud_cover_pct": 50.0,
+      "wind_ms": 2.0,
+      "site_adjust_c": 1.0,
+      "threshold_c": 0.0,
+      "expected_t_ground_c": 0.75,
+      "expected_level": "WATCH"
+    },
+    {
+      "temp_2m_c": 0.0,
+      "cloud_cover_pct": 0.0,
+      "wind_ms": 0.0,
+      "site_adjust_c": 0.0,
+      "threshold_c": -2.0,
+      "expected_t_ground_c": -3.0,
+      "expected_level": "HIGH"
+    },
+    {
+      "temp_2m_c": -1.5,
+      "cloud_cover_pct": 25.0,
+      "wind_ms": 1.2,
+      "site_adjust_c": 0.0,
+      "threshold_c": -2.0,
+      "expected_t_ground_c": -3.075,
+      "expected_level": "HIGH"
+    },
+    {
+      "temp_2m_c": -3.0,
+      "cloud_cover_pct": 0.0,
+      "wind_ms": 0.5,
+      "site_adjust_c": 1.0,
+      "threshold_c": -2.0,
+      "expected_t_ground_c": -6.625,
+      "expected_level": "HIGH"
+    },
+    {
+      "temp_2m_c": 1.0,
+      "cloud_cover_pct": 80.0,
+      "wind_ms": 3.0,
+      "site_adjust_c": 0.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 0.85,
+      "expected_level": "HIGH"
+    },
+    {
+      "temp_2m_c": 1.0,
+      "cloud_cover_pct": 100.0,
+      "wind_ms": 4.0,
+      "site_adjust_c": 0.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 1.0,
+      "expected_level": "HIGH"
+    },
+    {
+      "temp_2m_c": 10.0,
+      "cloud_cover_pct": 0.0,
+      "wind_ms": 0.0,
+      "site_adjust_c": 0.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 7.0,
+      "expected_level": "LOW"
+    },
+    {
+      "temp_2m_c": 12.0,
+      "cloud_cover_pct": 100.0,
+      "wind_ms": 6.0,
+      "site_adjust_c": 0.0,
+      "threshold_c": 0.0,
+      "expected_t_ground_c": 12.0,
+      "expected_level": "LOW"
+    },
+    {
+      "temp_2m_c": 6.0,
+      "cloud_cover_pct": 20.0,
+      "wind_ms": 0.8,
+      "site_adjust_c": 1.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 3.08,
+      "expected_level": "LOW"
+    },
+    {
+      "temp_2m_c": 4.5,
+      "cloud_cover_pct": 15.0,
+      "wind_ms": 2.5,
+      "site_adjust_c": 0.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 3.54375,
+      "expected_level": "LOW"
+    },
+    {
+      "temp_2m_c": 3.2,
+      "cloud_cover_pct": 5.0,
+      "wind_ms": 0.4,
+      "site_adjust_c": 1.0,
+      "threshold_c": 0.0,
+      "expected_t_ground_c": -0.365,
+      "expected_level": "HIGH"
+    },
+    {
+      "temp_2m_c": 7.2,
+      "cloud_cover_pct": 0.0,
+      "wind_ms": 0.0,
+      "site_adjust_c": 0.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 4.2,
+      "expected_level": "LOW"
+    },
+    {
+      "temp_2m_c": 0.5,
+      "cloud_cover_pct": 90.0,
+      "wind_ms": 1.5,
+      "site_adjust_c": 0.0,
+      "threshold_c": 0.0,
+      "expected_t_ground_c": 0.3125,
+      "expected_level": "WATCH"
+    },
+    {
+      "temp_2m_c": 2.0,
+      "cloud_cover_pct": 30.0,
+      "wind_ms": 3.9,
+      "site_adjust_c": 0.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 1.9475,
+      "expected_level": "WATCH"
+    },
+    {
+      "temp_2m_c": 2.0,
+      "cloud_cover_pct": 30.0,
+      "wind_ms": 4.1,
+      "site_adjust_c": 0.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 2.0,
+      "expected_level": "WATCH"
+    },
+    {
+      "temp_2m_c": 3.8,
+      "cloud_cover_pct": 60.0,
+      "wind_ms": 0.2,
+      "site_adjust_c": 1.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 1.66,
+      "expected_level": "WATCH"
+    },
+    {
+      "temp_2m_c": 4.2,
+      "cloud_cover_pct": 0.0,
+      "wind_ms": 1.5,
+      "site_adjust_c": 0.5,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 1.825,
+      "expected_level": "WATCH"
+    },
+    {
+      "temp_2m_c": 1.8,
+      "cloud_cover_pct": 45.0,
+      "wind_ms": 2.2,
+      "site_adjust_c": 1.5,
+      "threshold_c": 0.0,
+      "expected_t_ground_c": -0.4425,
+      "expected_level": "HIGH"
+    },
+    {
+      "temp_2m_c": 6.5,
+      "cloud_cover_pct": 75.0,
+      "wind_ms": 0.0,
+      "site_adjust_c": 1.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 4.75,
+      "expected_level": "LOW"
+    },
+    {
+      "temp_2m_c": 0.0,
+      "cloud_cover_pct": 100.0,
+      "wind_ms": 0.0,
+      "site_adjust_c": 0.0,
+      "threshold_c": 0.0,
+      "expected_t_ground_c": 0.0,
+      "expected_level": "HIGH"
+    },
+    {
+      "temp_2m_c": 3.0,
+      "cloud_cover_pct": 50.0,
+      "wind_ms": 0.0,
+      "site_adjust_c": 0.0,
+      "threshold_c": 0.0,
+      "expected_t_ground_c": 1.5,
+      "expected_level": "WATCH"
+    },
+    {
+      "temp_2m_c": 4.1,
+      "cloud_cover_pct": 10.0,
+      "wind_ms": 0.7,
+      "site_adjust_c": 1.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": 0.8725,
+      "expected_level": "HIGH"
+    },
+    {
+      "temp_2m_c": 2.9,
+      "cloud_cover_pct": 0.0,
+      "wind_ms": 0.4,
+      "site_adjust_c": 1.0,
+      "threshold_c": 1.0,
+      "expected_t_ground_c": -0.8,
+      "expected_level": "HIGH"
+    },
+    {
+      "temp_2m_c": -0.5,
+      "cloud_cover_pct": 0.0,
+      "wind_ms": 0.0,
+      "site_adjust_c": 1.0,
+      "threshold_c": -2.0,
+      "expected_t_ground_c": -4.5,
+      "expected_level": "HIGH"
+    }
+  ]
+}

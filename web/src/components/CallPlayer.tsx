@@ -17,6 +17,7 @@ export function CallPlayer({ householdId, scenario = null, kind = "4pm" }: CallP
   const [callData, setCallData] = useState<CallRunResponse | null>(null);
   const [playbackWarning, setPlaybackWarning] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState("");
+  const [progressPct, setProgressPct] = useState(0);
   const resultHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -24,6 +25,7 @@ export function CallPlayer({ householdId, scenario = null, kind = "4pm" }: CallP
     setLoading(true);
     setError(null);
     setPlaybackWarning(null);
+    setProgressPct(0);
     setStatusMessage("Preparing simulated evening voice alert.");
     try {
       const result = await runEveningCall(householdId, kind, scenario);
@@ -35,17 +37,6 @@ export function CallPlayer({ householdId, scenario = null, kind = "4pm" }: CallP
       );
       window.setTimeout(() => {
         resultHeadingRef.current?.focus();
-        const audio = audioRef.current;
-        if (result.audio_status === "ready" && audio && typeof audio.play === "function") {
-          const playAttempt = audio.play();
-          if (playAttempt && typeof playAttempt.catch === "function") {
-            playAttempt.catch(() => {
-              setPlaybackWarning(
-                "Audio playback was blocked or failed in this browser. Press Play on the controls below or read the Hindi and English transcripts."
-              );
-            });
-          }
-        }
       }, 0);
     } catch (err) {
       const message =
@@ -59,18 +50,25 @@ export function CallPlayer({ householdId, scenario = null, kind = "4pm" }: CallP
     }
   }
 
+  function handleTimeUpdate() {
+    const audio = audioRef.current;
+    if (!audio || !audio.duration || Number.isNaN(audio.duration)) return;
+    setProgressPct(Math.round((audio.currentTime / audio.duration) * 100));
+  }
+
   return (
     <section className="card" aria-labelledby="call-heading">
       <h2 id="call-heading" className="section-heading">
         Evening voice alert (simulated call)
       </h2>
       <p className="notice">
-        Simulated call inside this web app — no real phone call or SMS is placed.
+        Simulated call inside this web app — no real phone call or SMS is placed. Audio never
+        autoplays.
       </p>
 
       <button
         type="button"
-        className="btn btn-primary"
+        className="btn btn-primary btn-play-big"
         onClick={handleGenerateCall}
         disabled={loading}
       >
@@ -101,21 +99,31 @@ export function CallPlayer({ householdId, scenario = null, kind = "4pm" }: CallP
           )}
 
           {callData.audio_status === "ready" && callData.audio_url ? (
-            <audio
-              ref={audioRef}
-              className="audio-el"
-              controls
-              preload="none"
-              src={callData.audio_url}
-              onError={() =>
-                setPlaybackWarning(
-                  "Audio could not be loaded right now. The full Hindi and English transcripts remain available below."
-                )
-              }
-            >
-              <track kind="captions" label="Hindi and English transcripts below" />
-              Your browser does not support audio playback. Read the transcripts below.
-            </audio>
+            <>
+              <audio
+                ref={audioRef}
+                className="audio-el"
+                controls
+                preload="none"
+                src={callData.audio_url}
+                onTimeUpdate={handleTimeUpdate}
+                onEnded={() => setProgressPct(100)}
+                onError={() =>
+                  setPlaybackWarning(
+                    "Audio could not be loaded right now. The full Hindi and English transcripts remain available below."
+                  )
+                }
+              >
+                <track kind="captions" label="Hindi and English transcripts below" />
+                Your browser does not support audio playback. Read the transcripts below.
+              </audio>
+              <progress
+                className="audio-progress"
+                value={progressPct}
+                max={100}
+                aria-label="Voice alert playback progress"
+              />
+            </>
           ) : (
             <p className="warning-box" role="note">
               Audio is unavailable right now. The full Hindi and English transcripts are shown
@@ -129,14 +137,16 @@ export function CallPlayer({ householdId, scenario = null, kind = "4pm" }: CallP
             </p>
           )}
 
-          <div className="transcript-block">
-            <p className="transcript-label">Hindi transcript (pending native-speaker review)</p>
-            <p lang="hi">{callData.text_hi}</p>
-          </div>
+          <div className="transcript-grid">
+            <div className="transcript-block" style={{ marginTop: 0 }}>
+              <p className="transcript-label">Hindi transcript (pending native-speaker review)</p>
+              <p lang="hi">{callData.text_hi}</p>
+            </div>
 
-          <div className="transcript-block">
-            <p className="transcript-label">English transcript</p>
-            <p lang="en">{callData.text_en}</p>
+            <div className="transcript-block" style={{ marginTop: 0 }}>
+              <p className="transcript-label">English transcript</p>
+              <p lang="en">{callData.text_en}</p>
+            </div>
           </div>
 
           {callData.actions.length > 0 && (
