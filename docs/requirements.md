@@ -4,7 +4,7 @@ Source: `PROMPT.md` section 5. Each layer updates the `Test` and `Status` column
 
 | ID | Requirement | Layers | Test | Status |
 | --- | --- | --- | --- | --- |
-| R1 | Compute an explained frost risk for a household's night | L2, L4, L5 | — | Not started (L2) |
+| R1 | Compute an explained frost risk for a household's night | L2, L4, L5 | `backend/tests/unit/test_risk.py`, `test_timeutil.py`, `test_config.py` | In progress (L2 pure engine done) |
 | R2 | Advice and call scripts in Hindi and English, always with transcript | L3 | — | Not started (L3) |
 | R3 | Voice output (Hindi audio) with graceful fallback to text | L6 | — | Not started (L6) |
 | R4 | Household profile and assessment API with validation | L5 | — | Not started (L5) |

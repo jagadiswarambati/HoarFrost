@@ -28,3 +28,19 @@
   - Human Gate H1: verify Polly Kajal (hi-IN neural), Transcribe hi-IN, and Bedrock model availability in chosen region; commit `docs/adr/0001-region.md`.
   - Restart terminal or ensure `ezwinports.make` bin directory is on `PATH` to invoke bare `make`.
 
+### L2 — Domain: time semantics and the frost risk engine (2026-12-20)
+
+- **Role:** AWS Serverless Developer (pure testable domain code; Reliability & Operational Excellence).
+- **Precondition note:** L1 live smoke ladder passed (`S0`, `S1`, `S1b` green on `https://sew7frfom2.execute-api.ap-south-1.amazonaws.com/prod`).
+- **What now exists:**
+  - `backend/src/hoarfrost/ports/clock.py`: `Clock(Protocol)` with `now(self) -> datetime`.
+  - `backend/config/thresholds.json`: `params_version`, `reviewed: false`, `source: "TODO"`, `crop_thresholds_c` (`sensitive: 1.0`, `moderate: 0.0`, `hardy: -2.0`), `rad_coeff_a_c: 3.0`, `wind_scale_b_ms: 4.0`, `watch_margin_c: 1.5`, `uncertainty_band_c: 1.0`, `warm_night_offset_c: 6.0`, `min_usable_hours: 6`, `low_lying_adjust_c: 1.0`, `calf_trigger_c: 7.0`, `heater_trigger_c: 10.0`.
+  - `backend/src/hoarfrost/domain/models.py`: frozen Pydantic v2 models `RiskLevel`, `CropClass`, `FieldPosition`, `HourlyPoint` (aware time + E4 range checks, rejects NaN/inf), `CropAssessment`, `Assessment` (includes `cold_risk`, `frost_module_active`, `per_crop`, `inputs`, `rules_version`, `params_version`).
+  - `backend/src/hoarfrost/domain/timeutil.py`: `ensure_aware(dt)`, `to_ist(dt)`, `night_anchor_date(now)`, `night_anchor_from_clock(clock)`, `night_window(anchor)`, `in_night_window(dt, window_start, window_end)` in `Asia/Kolkata`.
+  - `backend/src/hoarfrost/domain/config.py`: `ThresholdsConfig`, `load_thresholds(path: Path | None = None) -> ThresholdsConfig`.
+  - `backend/src/hoarfrost/domain/risk.py`: `RULES_VERSION = "1.0.0"`, `MAX_SITE_ADJUST_C = 2.0`, `radiative_cooling_c(cloud_cover_pct, wind_ms, *, coeff_a_c, wind_scale_b_ms) -> float`, `estimate_ground_temp_c(temp_2m_c, cloud_cover_pct, wind_ms, *, coeff_a_c, wind_scale_b_ms, site_adjust_c=0.0) -> float`, `classify_level(t_ground_c, threshold_c, *, watch_margin_c=1.5) -> RiskLevel`, `assess_night(points, *, anchor_date, crops, config, field_position=FieldPosition.FLAT) -> Assessment`.
+  - Tests: `backend/tests/unit/test_timeutil.py`, `test_config.py`, `test_risk.py` (including Hypothesis properties for `t_ground <= t_2m`, cloud monotonicity, wind monotonicity, determinism, and level monotonicity in threshold).
+- **Rounding policy:** All comparisons use unrounded floats; rounding occurs only at display (1 dp) or spoken Hindi (`numbers_hi.py` in L3).
+- **Verification:** 53 pytest tests passing, `domain/` coverage 99%+ (`TOTAL` 95.70%), `mypy --strict` clean on `domain/` and `ports/`, `make check` green, `smoke.py --skip-live` green.
+- **Note:** Pre-existing uncommitted L1 files remain unstaged in the working tree; L2 commits only L2 files.
+

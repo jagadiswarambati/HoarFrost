@@ -1,0 +1,19 @@
+{
+  "params_version": "0.1.0-heuristic",
+  "reviewed": false,
+  "source": "TODO",
+  "crop_thresholds_c": {
+    "sensitive": 1.0,
+    "moderate": 0.0,
+    "hardy": -2.0
+  },
+  "rad_coeff_a_c": 3.0,
+  "wind_scale_b_ms": 4.0,
+  "watch_margin_c": 1.5,
+  "uncertainty_band_c": 1.0,
+  "warm_night_offset_c": 6.0,
+  "min_usable_hours": 6,
+  "low_lying_adjust_c": 1.0,
+  "calf_trigger_c": 7.0,
+  "heater_trigger_c": 10.0
+}

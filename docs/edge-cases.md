@@ -6,18 +6,18 @@ Source: `PROMPT.md` section 6. Every E-ID must have a test in its owning layer (
 
 | ID | Edge case | Layer | Test |
 | --- | --- | --- | --- |
-| E1 | "Tonight" anchoring: at 02:00, 06:59, 07:00, 12:00, 16:00, 20:00 the right night is chosen (before 07:00 it is still last evening's night). | L2, L5 | — |
-| E2 | Windows cross midnight; all datetimes are timezone-aware `Asia/Kolkata` (Lambda runs in UTC; never use naive datetimes). | L2 | — |
-| E3 | Missing hourly values; fewer than 6 usable of the 9 hours; all missing. | L2 | — |
-| E4 | Units and impossible values: wind must be m/s; reject wind over 60 m/s, temperature outside −60..60, cloud outside 0..100. | L2, L4 | — |
+| E1 | "Tonight" anchoring: at 02:00, 06:59, 07:00, 12:00, 16:00, 20:00 the right night is chosen (before 07:00 it is still last evening's night). | L2, L5 | `backend/tests/unit/test_timeutil.py` |
+| E2 | Windows cross midnight; all datetimes are timezone-aware `Asia/Kolkata` (Lambda runs in UTC; never use naive datetimes). | L2 | `backend/tests/unit/test_timeutil.py`, `test_risk.py` |
+| E3 | Missing hourly values; fewer than 6 usable of the 9 hours; all missing. | L2 | `backend/tests/unit/test_risk.py` |
+| E4 | Units and impossible values: wind must be m/s; reject wind over 60 m/s, temperature outside −60..60, cloud outside 0..100. | L2, L4 | `backend/tests/unit/test_risk.py` (L2 domain validators) |
 | E5 | Weather API down, slow, 429, malformed, partial. | L4 | — |
 | E6 | Cache older than 12 hours is never used; cached data is labelled `cache`. DynamoDB TTL deletion lags, so reads must check expiry themselves. | L4, L5 | — |
 | E7 | Replay fixture missing or invalid; replay never mixes with live. | L4, L9 | — |
 | E8 | Coordinates outside the supported area (India bounding box 6–38 N, 68–98 E) are rejected; sea points rejected only if the provider returns no data. | L4, L5 | — |
-| E9 | Warm nights: a warm location gets LOW and a calm "no cold risk tonight" message, with no alarmism and no livestock or heater advice. | L2, L10 | — |
-| E10 | Multi-crop households: the most sensitive crop decides the level; per-crop lines are shown; no crops means no frost module but livestock and heater still work. | L2, L10 | — |
-| E11 | Boundary equality and rounding: compare unrounded values; round only for display; negative and decimal temperatures are spoken correctly in Hindi (no minus sign in spoken text). | L2, L3 | — |
-| E12 | Field position adjustment (`low_lying` makes the estimate colder by a bounded config amount) is bounded and tested. | L2 | — |
+| E9 | Warm nights: a warm location gets LOW and a calm "no cold risk tonight" message, with no alarmism and no livestock or heater advice. | L2, L10 | `backend/tests/unit/test_risk.py` (L2 flag) |
+| E10 | Multi-crop households: the most sensitive crop decides the level; per-crop lines are shown; no crops means no frost module but livestock and heater still work. | L2, L10 | `backend/tests/unit/test_risk.py` (L2) |
+| E11 | Boundary equality and rounding: compare unrounded values; round only for display; negative and decimal temperatures are spoken correctly in Hindi (no minus sign in spoken text). | L2, L3 | `backend/tests/unit/test_risk.py` (L2 unrounded boundaries) |
+| E12 | Field position adjustment (`low_lying` makes the estimate colder by a bounded config amount) is bounded and tested. | L2 | `backend/tests/unit/test_risk.py`, `test_config.py` |
 
 ## Input and security
 
