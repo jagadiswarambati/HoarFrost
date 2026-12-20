@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 330" width="920" height="330" role="img" aria-label="Risk engine and extensible module registry">
+  <title>Risk engine and extensible module registry</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155" />
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="920" height="330" fill="#f8fafc" rx="12" />
+  <rect x="20" y="120" width="175" height="76" rx="10" fill="#ffffff" stroke="#0369a1" stroke-width="2" />
+  <text x="107" y="144" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="700">Night window</text>
+  <text x="107" y="162" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">22:00-07:00 IST</text>
+  <text x="107" y="180" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">(9 hourly slots)</text>
+  <rect x="225" y="120" width="155" height="76" rx="10" fill="#ffffff" stroke="#0369a1" stroke-width="2" />
+  <text x="302" y="144" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="700">Usable &gt;= 6?</text>
+  <text x="302" y="162" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">No -&gt; INSUFFICIENT</text>
+  <text x="302" y="180" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">(0 modules)</text>
+  <rect x="410" y="120" width="165" height="76" rx="10" fill="#ffffff" stroke="#0369a1" stroke-width="2" />
+  <text x="492" y="144" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="700">Warm night?</text>
+  <text x="492" y="162" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">min t2m &gt; T + 6 C</text>
+  <text x="492" y="180" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">Yes -&gt; silence all</text>
+  <rect x="610" y="30" width="285" height="72" rx="10" fill="#fef2f2" stroke="#b91c1c" stroke-width="2" />
+  <text x="752" y="52" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="700">frost rule</text>
+  <text x="752" y="70" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">t_ground = t2m - delta_rad - site</text>
+  <text x="752" y="88" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">HIGH &lt;= T | WATCH &lt;= T+1.5 | LOW</text>
+  <rect x="610" y="124" width="285" height="72" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="2" />
+  <text x="752" y="146" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="700">livestock rule</text>
+  <text x="752" y="164" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">calf in profile AND min t2m &lt;= 7 C</text>
+  <text x="752" y="182" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">shelter, dry bedding, warm water</text>
+  <rect x="610" y="218" width="285" height="72" rx="10" fill="#f0fdf4" stroke="#15803d" stroke-width="2" />
+  <text x="752" y="240" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="700">heater rule (8pm only)</text>
+  <text x="752" y="258" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">charcoal/coal/wood AND min t2m &lt;= 10 C</text>
+  <text x="752" y="276" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">ventilation safety reminder</text>
+  <line x1="195" y1="158" x2="225" y2="158" stroke="#334155" stroke-width="2" marker-end="url(#arrow)" />
+  <line x1="380" y1="158" x2="410" y2="158" stroke="#334155" stroke-width="2" marker-end="url(#arrow)" />
+  <line x1="575" y1="145" x2="610" y2="66" stroke="#334155" stroke-width="2" marker-end="url(#arrow)" />
+  <line x1="575" y1="158" x2="610" y2="160" stroke="#334155" stroke-width="2" marker-end="url(#arrow)" />
+  <line x1="575" y1="171" x2="610" y2="254" stroke="#334155" stroke-width="2" marker-end="url(#arrow)" />
+</svg>

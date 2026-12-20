@@ -44,7 +44,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <div className="site-footer-inner">
             <p>
               Hoarfrost uses a transparent rule-based heuristic, not a validated agronomic model.
-              Evening voice alerts are simulated calls inside this web app, not real telephony.
+              Evening voice alerts are simulated calls inside this web app, not real telephony.{" "}
+              <Link href="/architecture/">How it works</Link>
             </p>
           </div>
         </footer>

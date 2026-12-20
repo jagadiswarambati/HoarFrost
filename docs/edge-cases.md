@@ -66,6 +66,6 @@ Source: `PROMPT.md` section 6. Every E-ID must have a test in its owning layer (
 
 | ID | Edge case | Layer | Test |
 | --- | --- | --- | --- |
-| E36 | A diagram that no longer matches the system (drift): `scripts/verify_rules.py` compares routes and AWS services with `ARCHITECTURE.md`; unbuilt wow layers are removed or marked roadmap. | A1, L11 | — |
-| E37 | A diagram image fails to load or the headless renderer is unavailable: the page shows the text version; committed SVGs mean the Amplify build needs no browser. | A1 | — |
-| E38 | A screen-reader or low-vision user cannot use an image-only diagram: every diagram has alt text, a numbered text description and a scrollable, keyboard-focusable region. | A1 | — |
+| E36 | A diagram that no longer matches the system (drift): `scripts/verify_rules.py` compares routes and AWS services with `ARCHITECTURE.md`; unbuilt wow layers are removed or marked roadmap. | A1, L11 | `scripts/verify_rules.py` (`check_architecture_drift`) |
+| E37 | A diagram image fails to load or the headless renderer is unavailable: the page shows the text version; committed SVGs mean the Amplify build needs no browser. | A1 | `ArchitectureViewer.test.tsx`, `docs/adr/0007-architecture-diagram-rendering.md` |
+| E38 | A screen-reader or low-vision user cannot use an image-only diagram: every diagram has alt text, a numbered text description and a scrollable, keyboard-focusable region. | A1 | `ArchitectureViewer.test.tsx`, `e2e/main.spec.ts` (axe + 320px) |

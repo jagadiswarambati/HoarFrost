@@ -63,7 +63,7 @@ Status of each feature (updated in layer L12 from the real build):
 
 ## How it works
 
-Full diagrams (system context, code layers, judge path, scheduled flow, voice flow, data model, risk engine, security, degradation, delivery pipeline) are in [`ARCHITECTURE.md`](ARCHITECTURE.md) and, once deployed, on the live **/architecture** page (TODO(L12): link). Overview:
+Built-system diagrams (system context, hexagonal layers, judge path, DynamoDB single table, risk engine & module registry, security & graceful degradation) are maintained in [`ARCHITECTURE.md`](ARCHITECTURE.md) and published in the web app at **/architecture/** (Amplify H2 URL pending; verified in local static build and Playwright). Unbuilt wow layers are listed under Roadmap in [`ARCHITECTURE.md`](ARCHITECTURE.md). Overview:
 
 ```mermaid
 flowchart LR

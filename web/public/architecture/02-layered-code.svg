@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 330" width="880" height="330" role="img" aria-label="Layered code architecture (hexagonal)">
+  <title>Layered code architecture (hexagonal)</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155" />
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="880" height="330" fill="#f8fafc" rx="12" />
+  <rect x="30" y="35" width="180" height="250" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2" />
+  <text x="120" y="128" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="700">handlers/</text>
+  <text x="120" y="146" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">api.py</text>
+  <text x="120" y="164" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">parse, validate,</text>
+  <text x="120" y="182" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">call domain,</text>
+  <text x="120" y="200" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">format response</text>
+  <rect x="250" y="35" width="220" height="250" rx="10" fill="#f0fdf4" stroke="#15803d" stroke-width="2" />
+  <text x="360" y="128" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="700">domain/ (PURE)</text>
+  <text x="360" y="146" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">models, timeutil, config</text>
+  <text x="360" y="164" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">risk.py (heuristic)</text>
+  <text x="360" y="182" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">modules.py (registry)</text>
+  <text x="360" y="200" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">advice, actions, households</text>
+  <rect x="510" y="35" width="150" height="250" rx="10" fill="#fefce8" stroke="#b45309" stroke-width="2" />
+  <text x="585" y="128" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="700">ports/</text>
+  <text x="585" y="146" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">WeatherProvider</text>
+  <text x="585" y="164" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">WeatherCache</text>
+  <text x="585" y="182" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">Store</text>
+  <text x="585" y="200" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">Synthesizer, Clock</text>
+  <rect x="700" y="35" width="155" height="250" rx="10" fill="#fdf4ff" stroke="#86198f" stroke-width="2" />
+  <text x="777" y="128" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="700">adapters/</text>
+  <text x="777" y="146" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">open_meteo.py</text>
+  <text x="777" y="164" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">caching, replay</text>
+  <text x="777" y="182" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">dynamo_store.py</text>
+  <text x="777" y="200" text-anchor="middle" fill="#0f172a" font-family="system-ui, sans-serif" font-size="13" font-weight="400">polly, audio_cache</text>
+  <line x1="210" y1="160" x2="250" y2="160" stroke="#334155" stroke-width="2" marker-end="url(#arrow)" />
+  <line x1="470" y1="160" x2="510" y2="160" stroke="#334155" stroke-width="2" marker-end="url(#arrow)" />
+  <line x1="700" y1="160" x2="660" y2="160" stroke="#334155" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow)" />
+  <text x="680" y="154" text-anchor="middle" fill="#334155" font-family="system-ui, sans-serif" font-size="11" font-weight="600">implements</text>
+</svg>

@@ -174,5 +174,18 @@
   - Tests: `backend/tests/unit/test_modules.py` (activation table, dummy-module extensibility, banned-terms + source check, `INSUFFICIENT_DATA`), `test_scenarios_api.py` (`kind=8pm` replay + invalid `kind` `400`), updated `test_actions_api.py` / `test_calls_api.py` (5 actions for Ramesh at 4 PM), `ModuleCard.test.tsx`, updated `web/e2e/main.spec.ts` (8 PM replay + axe + 320px).
 - **Live verification (`ap-south-1`):** `S0`–`S9` ALL PASS (`S7: summary=1/5 done`, `S9: ramesh=['frost', 'livestock', 'heater'] wheat=['frost'] warm=0_modules`).
 
+### A1 — In-app architecture page and drift guard (2026-12-20)
+
+- **Role:** AWS Solutions Architect & technical author (Operational Excellence).
+- **What now exists:**
+  - `ARCHITECTURE.md`: updated to reflect **only what is built and deployed today (L0–L10 + A1)** — 6 Mermaid diagrams, 7 built API routes matching `docs/openapi.json`, and unbuilt wow layers (W1–W6, H2) separated under Roadmap (`RULES.md` H-10).
+  - `scripts/render_diagrams.sh`: extracts Mermaid blocks and invokes `mmdc` with `--no-sandbox` puppeteer config when available.
+  - `scripts/generate_arch_assets.py` & `docs/adr/0007-architecture-diagram-rendering.md`: deterministic fallback generating 6 accessible SVGs under `web/public/architecture/` plus `index.json` (with `architecture_sha256` and `generated_at_commit`).
+  - `web/src/components/ArchitectureViewer.tsx` & `web/src/app/architecture/page.tsx`: static route `/architecture/`, zero Mermaid runtime bundle, TOC, keyboard-focusable horizontal scroll region, `alt` = summary, `<details>` `"Text version"` disclosure, automatic text fallback on image `onError` (`E37`), `"How it works"` footer link in `layout.tsx` (appears on `/` and `/tonight/`).
+  - `scripts/verify_rules.py`: added `check_architecture_drift()` (`A-4`/`E36`) checking OpenAPI routes, `template.yaml` AWS services in system context, and `ARCHITECTURE.md` SHA-256 hash against `index.json` + SVGs.
+  - `scripts/smoke.py`: added `S15` verifying `index.json`, all 6 SVGs, and `ARCHITECTURE.md` hash match.
+  - Tests: `ArchitectureViewer.test.tsx` and Playwright + axe test on `/architecture/` (6 images loaded, `alt` text, all 6 `"Text version"` disclosures opened, zero serious/critical violations, 320px zero horizontal scroll).
+
+
 
 

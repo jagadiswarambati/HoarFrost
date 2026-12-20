@@ -1,56 +1,44 @@
 # ARCHITECTURE.md — Hoarfrost
 
 > The single source for how Hoarfrost is built. Diagrams are Mermaid, rendered by GitHub and exported to SVG for the in-app **/architecture** page (layer A1).
-> If code and this file disagree, fix one of them in the same commit. Rules are in `RULES.md`; build steps are in `PROMPT.md`.
+> If code and this file disagree, fix one of them in the same commit (`RULES.md` A-4).
 
-**Status legend used in every diagram:** solid box = core (L0–L10); dashed box = optional wow layer (W1–W6), built only if the README says so.
-
-> **Current build status (L0):** Foundation and contracts only. All AWS resources, API routes beyond `GET /health`, domain engine, adapters, and UI pages shown below are **roadmap / planned for L1+** until marked built in `README.md`.
+**Current build status (L0–L10 + A1):** Every diagram below shows **only what is built and deployed today** (plus the local static Next.js export; Amplify Hosting H2 is pending). Unbuilt optional wow layers (W1–W6) are listed in the roadmap section at the bottom and intentionally omitted from the built-system diagrams (`RULES.md` H-10).
 
 ---
 
-## 1. System context (who talks to what)
+## 1. System context (built system)
 
 ```mermaid
 flowchart LR
     farmer(["Household<br/>phone browser"])
-    officer(["Extension officer<br/>(W2, synthetic data)"])
-    subgraph aws["AWS account (one region)"]
-        amplify["Amplify Hosting<br/>static Next.js app"]
+    subgraph aws["AWS account (ap-south-1)"]
         api["API Gateway<br/>HTTP API"]
-        lambda["Lambda (Python 3.12)<br/>ApiFunction + ScheduledFunction"]
+        lambda["Lambda (Python 3.12, x86_64)<br/>ApiFunction"]
         ddb[("DynamoDB<br/>single table")]
-        s3[("S3 private bucket<br/>audio, uploads, transcripts")]
-        polly["Polly<br/>voice Kajal hi-IN neural"]
-        sched["EventBridge Scheduler<br/>16:00 and 20:00 IST"]
-        dlq[("SQS DLQ")]
-        tr["Transcribe hi-IN"]:::wow
-        bed["Bedrock Converse"]:::wow
-        cw["CloudWatch<br/>logs, metrics, alarms, X-Ray"]
+        s3[("S3 private bucket<br/>audio cache")]
+        polly["Polly<br/>Kajal hi-IN neural"]
+        cw["CloudWatch<br/>logs, metrics, X-Ray"]
+        budget["AWS Budgets<br/>USD 5 alert at 80%"]
     end
-    meteo["Open-Meteo<br/>forecast and archive APIs"]
-    farmer -->|HTTPS| amplify
-    officer -->|HTTPS| amplify
-    amplify -->|fetch JSON| api
+    web["Next.js static export<br/>(Amplify Hosting H2 pending)"]
+    meteo["Open-Meteo<br/>forecast API"]
+    farmer -->|HTTPS| web
+    web -->|fetch JSON| api
     api --> lambda
     lambda --> ddb
     lambda --> s3
     lambda --> polly
-    lambda -->|timeout 3 s, cached| meteo
-    lambda -.-> tr
-    lambda -.-> bed
-    sched -->|invoke| lambda
-    sched -->|failed events| dlq
+    lambda -->|3 s timeout, 12 h cache| meteo
     lambda --> cw
     farmer -->|presigned GET audio| s3
-    farmer -.->|presigned POST voice| s3
-    classDef wow stroke-dasharray: 5 5
+    budget -.->|actual spend alert| cw
 ```
 
 Notes:
-- Extension-officer view (W2) uses `GET /groups/{group}/overview` and `POST /groups/{group}/refresh`; data is synthetic and labelled.
-- The browser fetches audio **directly from S3 with a short-lived presigned URL**; it never gets bucket credentials.
-- Lambda appears as one box for readability. It is **one codebase, two functions**, each with its own least-privilege role.
+- The browser fetches audio **directly from S3 using a short-lived (15 min) presigned GET URL**; stored DynamoDB records keep only the S3 object key.
+- `ApiFunction` is a single Python 3.12 Lambda codebase (`x86_64`, 512 MB, 15 s timeout, X-Ray active tracing) built with `backend/build_lambda.py`.
+- `replay_*.json` fixtures are bundled into Lambda for deterministic replay mode (`data_source: "replay"`), isolated per request from live weather.
 
 ---
 
@@ -60,28 +48,23 @@ Notes:
 flowchart TB
     subgraph handlers["handlers/ (thin: parse, validate, call, format)"]
         h1["api.py"]
-        h2["scheduled.py"]
     end
     subgraph domain["domain/ (PURE: no boto3, no HTTP, no clock)"]
-        d1["models"]
-        d2["risk engine"]
-        d3["modules: livestock, heater"]
-        d4["advice and intents"]
+        d1["models.py, timeutil.py, config.py"]
+        d2["risk.py (heuristic engine)"]
+        d3["modules.py (registry: frost, livestock, heater)"]
+        d4["advice.py, numbers_hi.py, actions.py, households.py"]
     end
     subgraph ports["ports/ (Protocols)"]
-        p1["WeatherProvider"]
+        p1["WeatherProvider / WeatherCache"]
         p2["Store"]
-        p3["Speech"]
-        p4["Phraser"]
-        p5["Clock"]
+        p3["Synthesizer"]
+        p4["Clock"]
     end
     subgraph adapters["adapters/"]
-        a1["Open-Meteo"]
-        a2["DynamoDB"]
-        a3["Polly + S3"]
-        a4["Transcribe"]
-        a5["Bedrock"]
-        a6["in-memory fakes (tests)"]
+        a1["open_meteo.py, caching_weather.py, replay.py"]
+        a2["dynamo_store.py, memory_store.py"]
+        a3["polly.py, audio_cache.py"]
     end
     handlers --> domain
     handlers --> ports
@@ -90,7 +73,7 @@ flowchart TB
     handlers --> adapters
 ```
 
-Dependencies point inward only. `domain/` imports nothing from `adapters/`, `handlers/`, `boto3` or an HTTP client; a test enforces it.
+Dependencies point inward only. `domain/` imports nothing from `adapters/`, `handlers/`, `boto3`, or any HTTP client; `scripts/verify_rules.py` enforces this (`A-1`).
 
 ---
 
@@ -98,265 +81,154 @@ Dependencies point inward only. `domain/` imports nothing from `adapters/`, `han
 
 ```mermaid
 flowchart TD
-    A["Open home page"] --> B["Click Try the demo"]
-    B --> C["POST /households<br/>demo profile: potato, calf, charcoal heater"]
+    A["Open home page /"] --> B["Click Try the demo"]
+    B --> C["POST /households<br/>demo profile: Ramesh"]
     C --> D{"Valid input and<br/>inside India box?"}
     D -- no --> E["400 error model, friendly message"]
-    D -- yes --> F["Store household, ttl 14 days"]
-    F --> G["Navigate to /tonight?hh=id"]
-    G --> H["GET /tonight/id"]
-    H --> I{"Forecast available?"}
-    I -- live --> J["Open-Meteo, 3 s timeout, cache 12 h"]
+    D -- yes --> F["Store household (TTL 14 days)"]
+    F --> G["Navigate to /tonight/?hh=id"]
+    G --> H["GET /tonight/{id}"]
+    H --> I{"Data mode"}
+    I -- live --> J["Open-Meteo (3 s timeout, 12 h cache)"]
     I -- cache --> K["Cached forecast, badge: cache"]
-    I -- replay --> L["Fixture, badge: replay"]
-    I -- none --> M["INSUFFICIENT_DATA, say so"]
-    J --> N["Risk engine: explained numbers"]
+    I -- replay --> L["Bundled fixture, replay banner"]
+    I -- unavailable --> M["INSUFFICIENT_DATA, honest notice"]
+    J --> N["Risk engine + module registry"]
     K --> N
     L --> N
-    N --> O["Advice from advice.json<br/>crop, calf, heater"]
-    O --> P["Show level as text and icon,<br/>numbers table, why sentence"]
-    P --> Q["Click Play evening voice alert"]
-    Q --> R["POST /calls/id/run"]
-    R --> S["Polly audio cached in S3 by content hash"]
-    S --> T["Presigned GET, audio plus Hindi and English transcript"]
-    T --> U["Mark each action done or skipped"]
-    U --> V["POST /actions/id/action_id/confirm, idempotent"]
+    N --> O["Numbers table + ModuleCard per active module"]
+    O --> P["Click Play evening voice alert"]
+    P --> Q["POST /calls/{id}/run"]
+    Q --> R["Polly audio cached in S3 by SHA-256 key"]
+    R --> S["Presigned GET + Hindi & English transcript"]
+    S --> T["Mark actions Done or Skip"]
+    T --> U["POST /actions/{id}/{action_id}/confirm (idempotent)"]
 ```
 
 ---
 
-## 4. Scheduled flow (4 PM and 8 PM) — wow layer W5
-
-```mermaid
-flowchart LR
-    S1["EventBridge Scheduler<br/>cron, Asia/Kolkata"] -->|retry policy| L["ScheduledFunction"]
-    S1 -->|exhausted retries| Q[("SQS DLQ")]
-    Q --> AL["CloudWatch alarm on depth"]
-    L --> LS["List households<br/>skip expired"]
-    LS --> LOOP{"For each household"}
-    LOOP --> AS["Assess tonight"]
-    AS --> WR["Conditional write<br/>household, date, kind"]
-    WR -->|exists| SKIP["Skip: idempotent"]
-    WR -->|new| PL["Pre-generate Polly audio"]
-    PL --> DONE["Call ready when user opens app"]
-    LOOP -->|one fails| ISO["Log, metric, continue with others"]
-```
-
-One household failing never stops the others.
-
----
-
-## 5. Voice question flow (wow layers W3 and W4)
-
-```mermaid
-sequenceDiagram
-    participant B as Browser
-    participant A as API Gateway + Lambda
-    participant S as S3
-    participant T as Transcribe hi-IN
-    participant D as Domain intents and advice
-    B->>B: pick recorder format with MediaRecorder.isTypeSupported (webm, mp4 or ogg)
-    B->>A: POST /voice/id/uploads
-    A-->>B: presigned POST (1.5 MB max, audio types only)
-    B->>S: upload recording
-    B->>A: POST /voice/id/questions
-    A->>T: StartTranscriptionJob (MediaFormat mapped)
-    A-->>B: 202 with job_id
-    loop poll up to 45 s
-        B->>A: GET /voice/jobs/job_id
-        A->>T: GetTranscriptionJob
-    end
-    A->>D: transcript is UNTRUSTED data, keyword intent match
-    D-->>A: answer built from advice.json
-    A-->>B: Hindi and English text plus audio URL
-    A->>S: delete upload and transcript after use
-```
-
-If the microphone is denied or Transcribe fails, the same screen offers quick-question buttons and typed input (W3).
-
----
-
-## 6. Data model (DynamoDB single table `hoarfrost`)
+## 4. Data model (DynamoDB single table `hoarfrost`)
 
 ```mermaid
 erDiagram
     HOUSEHOLD ||--o{ ASSESSMENT : has
     HOUSEHOLD ||--o{ CALL : has
     HOUSEHOLD ||--o{ ACTION : has
-    HOUSEHOLD ||--o{ QUESTION : has
-    FORECAST_CACHE {
-        string partition_key "CACHE#lat,lon"
-        string sort_key "FORECAST#anchor"
-        number ttl "12 hours"
-    }
+    HOUSEHOLD ||--o{ COUNTER : tracks
     INDEX_HOUSEHOLDS {
-        string partition_key "INDEX#HOUSEHOLDS"
-        string sort_key "HH#uuid4"
+        string PK "INDEX#HOUSEHOLDS"
+        string SK "HH#uuid4"
         number ttl "14 days"
     }
     HOUSEHOLD {
-        string partition_key "HH#uuid4"
-        string sort_key "PROFILE"
+        string PK "HH#uuid4"
+        string SK "PROFILE"
         string first_name
         string language
         number lat_rounded
         number lon_rounded
         number ttl "14 days"
     }
+    FORECAST_CACHE {
+        string PK "CACHE#lat,lon"
+        string SK "FORECAST#anchor"
+        number ttl "12 hours"
+    }
     ASSESSMENT {
-        string partition_key "HH#uuid4"
-        string sort_key "ASSESS#anchor#kind"
+        string PK "HH#uuid4"
+        string SK "ASSESS#anchor#kind"
         number ttl "7 days"
     }
-    COUNTER {
-        string partition_key "HH#uuid4"
-        string sort_key "COUNTER#yyyymmdd#name"
-        number count "calls 50, questions 30"
-        number ttl "2 days"
-    }
     CALL {
-        string partition_key "HH#uuid4"
-        string sort_key "CALL#date#kind"
+        string PK "HH#uuid4"
+        string SK "CALL#anchor#kind"
         string audio_key "S3 key, never a URL"
     }
     ACTION {
-        string partition_key "HH#uuid4"
-        string sort_key "ACT#date#action_id"
-        string status "pending done skipped"
+        string PK "HH#uuid4"
+        string SK "ACT#anchor#action_id"
+        string status "pending | done | skipped"
+    }
+    COUNTER {
+        string PK "HH#uuid4"
+        string SK "COUNTER#yyyymmdd#name"
+        number count "calls 50, questions 30"
+        number ttl "2 days"
     }
 ```
 
-(`ASSESSMENT` and `QUESTION` are items under the household partition. TTL deletion lags by days, so **every read checks expiry itself**.)
+DynamoDB TTL deletion lags, so **every read checks `ttl` against the clock itself** (`RULES.md` R-5, `E6`, `E29`).
 
 ---
 
-## 7. Risk engine (the decision is deterministic code, never the model)
+## 5. Risk engine and extensible module registry
 
 ```mermaid
 flowchart TD
-    F["Hourly forecast for night window<br/>22:00 to 07:00 IST"] --> U{"At least 6 usable<br/>hours of 9?"}
-    U -- no --> ID["INSUFFICIENT_DATA"]
-    U -- yes --> W{"Warm night?<br/>min t2m above threshold + 6"}
-    W -- yes --> LOW["LOW, cold_risk false"]
+    F["Hourly forecast (22:00 to 07:00 IST)"] --> U{"At least 6 usable<br/>hours of 9?"}
+    U -- no --> ID["INSUFFICIENT_DATA<br/>(no modules active)"]
+    U -- yes --> W{"Warm night?<br/>min t2m > threshold + 6"}
+    W -- yes --> LOW["LOW, cold_risk false<br/>(all modules silenced)"]
     W -- no --> R["delta_rad = A x (1 - cloud/100) x max(0, 1 - wind/B)"]
     R --> G["t_ground = t2m - delta_rad - site_adjust"]
-    G --> C{"Compare with crop threshold<br/>worst crop decides"}
-    C -- "t_ground at or below T" --> HIGH["HIGH"]
-    C -- "at or below T + 1.5" --> WATCH["WATCH"]
-    C -- otherwise --> LOW2["LOW"]
+    G --> FR["frost rule: crops present -> HIGH / WATCH / LOW"]
     F --> M["Night minimum t2m"]
-    M --> CALF{"At or below 7 C?"}
-    CALF -- yes --> CA["Calf cold-stress advice"]
-    M --> HEAT{"At or below 10 C?"}
-    HEAT -- yes --> HA["Charcoal heater safety nudge"]
+    M --> CALF["livestock rule: calf + t2m <= 7 C"]
+    M --> HEAT["heater rule: 8pm + charcoal/coal/wood + t2m <= 10 C"]
 ```
 
-Thresholds (starting values, flagged `reviewed: false` until a KVK or agriculture-university source confirms them): sensitive crop 1.0 C, moderate 0.0 C, hardy -2.0 C. Defaults A = 3.0, B = 4.0, replaced by fitted values if W1 is built. This is a **heuristic**, not a validated agronomic model, and the UI says so.
+Thresholds live in `backend/config/thresholds.json` (`reviewed: false`, `source: "TODO"`). Copy lives in `backend/config/advice.json` (`reviewed_by: null`), with every action sourced. This is a **transparent rule-based heuristic**, not a validated agronomic model.
 
 ---
 
-## 8. Security and trust boundaries
+## 6. Security and graceful degradation
 
 ```mermaid
 flowchart LR
-    subgraph untrusted["Untrusted"]
-        br["Browser"]
-        sp["Typed or spoken question"]
-        om["Open-Meteo response"]
+    subgraph edge["Edge & validation"]
+        E1["CORS: AllowedOrigin only"]
+        E2["API GW throttle: 10 rps / burst 20"]
+        E3["Pydantic strict, 256 KB cap, India box"]
     end
-    subgraph edge["Edge controls"]
-        cors["CORS: Amplify origin + localhost only"]
-        thr["API throttling"]
-        val["Pydantic validation, unknown fields rejected,<br/>256 KB body cap, India bounding box"]
+    subgraph deg["Graceful degradation"]
+        W["Open-Meteo fails"] --> W1["Cache (<12 h) else INSUFFICIENT_DATA"]
+        P["Polly fails"] --> P1["Text transcript, audio_status unavailable"]
+        R["Unknown scenario"] --> R1["404 error model, never live fallback"]
+        A["Action reversal"] --> A1["409 invalid_transition, atomic write"]
     end
-    subgraph inside["Trusted compute"]
-        fn["Lambda roles: least privilege,<br/>named ARNs"]
-        ver["LLM verifier: allowed action ids,<br/>numbers within assessment, Devanagari, banned terms"]
+    subgraph store["Storage hardening"]
+        S1["DynamoDB least-privilege table ARN"]
+        S2["S3 private, SSE, TLS-only, 1d/7d lifecycle"]
     end
-    subgraph data["Data"]
-        ddb2[("DynamoDB: no phone, no exact address,<br/>coords rounded to 2 dp")]
-        s32[("S3: Block Public Access, SSE,<br/>TLS-only, lifecycle 1 day uploads")]
-    end
-    br --> cors --> thr --> val --> fn
-    sp --> val
-    om -->|schema-checked| fn
-    fn --> ver
-    fn --> ddb2
-    fn --> s32
+    E1 --> E2 --> E3 --> deg --> store
 ```
 
-Household ids are random UUID4 capability tokens (no login). That is a documented residual risk in `docs/threat-model.md`.
+Household IDs are random UUID4 capability tokens (no login), expiring after 14 days.
 
 ---
 
-## 9. Graceful degradation
+## 7. Built API routes (must match `docs/openapi.json`; checked by `scripts/verify_rules.py`)
 
-```mermaid
-flowchart LR
-    W["Open-Meteo fails"] --> W1["Cached forecast up to 12 h, badge: cache"] --> W2["None: INSUFFICIENT_DATA, honest message"]
-    P["Polly fails"] --> P1["Text and transcript, audio_status unavailable"]
-    BR["Bedrock fails"] --> BR1["Hindi template, metric FallbackUsed"]
-    TR["Transcribe fails or mic denied"] --> TR1["Quick questions and typed input"]
-    DY["DynamoDB throttled"] --> DY1["429 or 503 error model, client retry"]
-```
-
----
-
-## 10. Deployment and delivery pipeline
-
-```mermaid
-flowchart LR
-    dev["Developer or AI agent"] -->|commit per layer| gh["GitHub"]
-    gh --> ci["GitHub Actions CI<br/>ruff, mypy, pytest, openapi drift,<br/>sam validate, web lint, types, tests, axe"]
-    gh -->|webhook| amp["Amplify build<br/>NEXT_PUBLIC_API_BASE at build time"]
-    amp --> web["Static site on CDN"]
-    dev -->|"sam build, sam deploy"| cfn["CloudFormation stack"]
-    cfn --> res["API, Lambdas, table, bucket,<br/>scheduler, alarms, budget"]
-    pre["scripts/preflight.sh"] --> sub["Submission"]
-    ci --> pre
-```
+| Route | Method | Layer | Purpose |
+| --- | --- | --- | --- |
+| `/health` | `GET` | L1 | Liveness, version, and region |
+| `/scenarios` | `GET` | L9 | List replay weather fixtures |
+| `/households` | `POST` | L5 | Create a data-minimised household profile |
+| `/households/{id}` | `GET` | L5 | Read a household profile |
+| `/tonight/{id}` | `GET` | L5, L9, L10 | Explained assessment, `data_source`, `modules[]` (`?scenario=&kind=`) |
+| `/calls/{id}/run` | `POST` | L6, L9, L10 | Generate idempotent simulated call and cached Polly MP3 |
+| `/actions/{id}/{action_id}/confirm` | `POST` | L8 | Mark an action `done` or `skipped` (idempotent, `409` on reversal) |
 
 ---
 
-## 11. Well-Architected map (where each pillar lives)
+## 8. Roadmap (NOT built today)
 
-| Pillar | Where in this architecture |
-| --- | --- |
-| Operational excellence | IaC in `template.yaml`; Powertools logs, metrics, traces; alarms, dashboard; `docs/runbook.md`; smoke ladder |
-| Security | Least-privilege roles; private encrypted S3; presigned URLs; validation; CORS; data minimisation; LLM verifier (diagram 8) |
-| Reliability | Timeouts and bounded retries; idempotent writes; DLQ; fallbacks (diagram 9) |
-| Performance efficiency | Pre-generated audio, cached forecasts, static front end, async transcription |
-| Cost optimisation | On-demand DynamoDB with TTL, S3 lifecycle, cached Polly and Bedrock, budget alarm |
-| Sustainability | Serverless scale-to-zero, arm64 where Docker allows, caching, short retention |
+The following items from `PROMPT.md` are **not** deployed in AWS today and are therefore omitted from the built-system diagrams above:
 
-Evidence with file paths is recorded in `docs/well-architected.md` (layer L11).
-
----
-
-## 12. Key decisions (full ADRs in `docs/adr/`)
-
-| Decision | Why |
-| --- | --- |
-| Single DynamoDB table | Few access patterns, simple IAM, cheap on-demand |
-| Deterministic engine, LLM only phrases | Explainable and safe; the verifier rejects invented actions or numbers |
-| Static export on Amplify | No SSR cost or cold start; the browser talks only to the API |
-| Presigned POST and GET | Browser never holds AWS credentials; size and type limits enforced by S3 |
-| Async Transcribe (start, poll) | Avoids API Gateway's 30 s HTTP API limit |
-| Replay mode, always labelled | Guarantees a demo of a HIGH night without faking live data |
-| Region chosen by an ADR | Polly Kajal neural, Transcribe hi-IN and the Bedrock model must all exist there (ap-south-1 is listed for Polly neural voices) |
-
----
-
-## 13. API routes (must match `docs/openapi.json`; checked by `scripts/verify_rules.py`)
-
-| Route | Layer | Purpose |
-| --- | --- | --- |
-| `GET /health` | L1 | Liveness and version |
-| `POST /households`, `GET /households/{id}` | L5 | Create and read a profile |
-| `GET /tonight/{id}` | L5 | Tonight's explained assessment |
-| `GET /scenarios` | L9 | List recorded replay nights |
-| `POST /calls/{id}/run` | L6 | Generate the simulated call and Polly audio |
-| `POST /actions/{id}/{action_id}/confirm` | L8 | Mark an action done or skipped |
-| `GET /groups/{group}/overview`, `POST /groups/{group}/refresh` | W2 | Extension-officer view |
-| `POST /questions/{id}` | W3 | Text or quick question |
-| `POST /voice/{id}/uploads`, `POST /voice/{id}/questions`, `GET /voice/jobs/{job_id}` | W4 | Spoken question flow |
+- **H2:** Amplify Hosting app and custom origin (`AllowedOrigin` currently `http://localhost:3000`).
+- **W1:** Historical surface-temperature calibration and backtest script.
+- **W2:** Extension-officer group overview (`GET /groups/{group}/overview`, `POST /groups/{group}/refresh`).
+- **W3:** Text and quick-question endpoint (`POST /questions/{id}`).
+- **W4:** Hindi speech questions via Amazon Transcribe (`POST /voice/{id}/uploads`, `POST /voice/{id}/questions`, `GET /voice/jobs/{job_id}`). In `ap-south-1`, Transcribe returned `SubscriptionRequiredException` during L1 preconditions.
+- **W5:** EventBridge Scheduler (16:00 & 20:00 IST), `ScheduledFunction`, and SQS DLQ.
+- **W6:** Amazon Bedrock Converse verified phrasing layer (invocation unverified).

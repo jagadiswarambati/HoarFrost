@@ -1,0 +1,90 @@
+{
+  "architecture_sha256": "581b6f9b59a4a7b54bb82e6faf16ef1a4372e8a82433a2fdec642da66b74f1d4",
+  "generated_at_commit": "f13c6e3",
+  "renderer": "static-svg (docs/adr/0007-architecture-diagram-rendering.md)",
+  "diagrams": [
+    {
+      "file": "01-system-context.svg",
+      "title": "1. System context (built system)",
+      "summary": "Shows the deployed AWS services in ap-south-1 and how the browser, API Gateway, Lambda, DynamoDB, S3, Polly, CloudWatch, AWS Budgets, and Open-Meteo interact.",
+      "steps": [
+        "The household phone browser loads the static Next.js export (Amplify Hosting H2 is pending).",
+        "The browser sends JSON requests to Amazon API Gateway (HTTP API) with CORS and throttling.",
+        "API Gateway invokes the single Python 3.12 x86_64 Lambda function (ApiFunction).",
+        "ApiFunction reads and writes household profiles, assessments, calls, actions, counters, and forecast cache in one DynamoDB table with TTL.",
+        "ApiFunction synthesizes Hindi neural speech via Amazon Polly (Kajal) and caches MP3 files in a private S3 bucket under audio/*.",
+        "The browser plays audio directly from S3 via a short-lived (15 min) presigned GET URL.",
+        "ApiFunction fetches live weather forecasts from Open-Meteo with a 3 s timeout and 12 h cache.",
+        "Structured JSON logs, metrics, and X-Ray traces go to CloudWatch; AWS Budgets alerts at 80% of USD 5."
+      ]
+    },
+    {
+      "file": "02-layered-code.svg",
+      "title": "2. Layered code architecture (hexagonal)",
+      "summary": "Shows inward-pointing hexagonal dependencies keeping domain logic pure and isolated from AWS and HTTP adapters.",
+      "steps": [
+        "handlers/api.py parses requests, validates inputs, invokes domain code, and formats standard JSON responses.",
+        "domain/ contains pure Python logic: models, timeutil, config, risk engine, module registry, advice selection, Hindi numbers, actions, and households.",
+        "ports/ defines Protocol interfaces for WeatherProvider, WeatherCache, Store, Synthesizer, and Clock.",
+        "adapters/ implements those protocols for Open-Meteo, replay fixtures, caching, DynamoDB, in-memory fakes, Polly, and S3."
+      ]
+    },
+    {
+      "file": "03-judge-path.svg",
+      "title": "3. Main flow: the judge path (Try the demo)",
+      "summary": "Traces the end-to-end flow from clicking Try the demo to playing the Hindi voice alert and confirming actions.",
+      "steps": [
+        "Open the home page (/) and click Try the demo.",
+        "POST /households creates Ramesh's profile with a 14-day TTL.",
+        "The browser navigates to /tonight/?hh=<id> and requests GET /tonight/{id}.",
+        "The backend resolves data mode (live, cache, replay, or unavailable).",
+        "The deterministic risk engine and module registry evaluate frost, livestock, and heater rules.",
+        "The UI displays a shared numbers table and one ModuleCard per active module.",
+        "Clicking Play evening voice alert calls POST /calls/{id}/run to generate or reuse cached Polly audio in S3.",
+        "The UI renders the audio player alongside Hindi and English transcripts.",
+        "Marking actions Done or Skip calls POST /actions/{id}/{action_id}/confirm idempotently."
+      ]
+    },
+    {
+      "file": "04-data-model.svg",
+      "title": "4. DynamoDB single-table data model",
+      "summary": "Shows all partition key, sort key, and TTL patterns stored in the single DynamoDB table.",
+      "steps": [
+        "HOUSEHOLD stores HH#uuid4 / PROFILE with a 14-day TTL.",
+        "INDEX_HOUSEHOLDS tracks active households under INDEX#HOUSEHOLDS / HH#uuid4.",
+        "FORECAST_CACHE stores weather windows under CACHE#lat,lon / FORECAST#anchor with a 12-hour TTL.",
+        "ASSESSMENT stores per-night snapshots under HH#uuid4 / ASSESS#anchor#kind (7 days).",
+        "CALL stores simulated call metadata and audio_key (never presigned URLs) under CALL#anchor#kind (7 days).",
+        "ACTION stores action statuses (pending, done, skipped) under ACT#anchor#action_id (7 days).",
+        "COUNTER tracks daily per-household rate caps under COUNTER#yyyymmdd#name (2 days)."
+      ]
+    },
+    {
+      "file": "05-risk-and-modules.svg",
+      "title": "5. Risk engine and extensible module registry",
+      "summary": "Shows how the deterministic heuristic evaluates the 22:00-07:00 IST night window and activates frost, livestock, and heater modules.",
+      "steps": [
+        "Collect hourly forecast observations inside the 22:00-07:00 IST night window (9 slots).",
+        "If fewer than 6 usable hours exist, return INSUFFICIENT_DATA with no active modules.",
+        "If the night is warm (min t2m > threshold + 6 °C), set cold_risk false and silence all modules.",
+        "Compute radiative cooling delta_rad and estimated ground temperature t_ground.",
+        "Evaluate frost_rule for crop protection (HIGH, WATCH, or LOW).",
+        "Evaluate livestock_rule when calves are present and min t2m <= 7 °C.",
+        "Evaluate heater_rule for kind 8pm when a solid-fuel heater is present and min t2m <= 10 °C."
+      ]
+    },
+    {
+      "file": "06-security-degradation.svg",
+      "title": "6. Security controls and graceful degradation",
+      "summary": "Summarises edge validation, storage hardening, and failure-mode fallbacks.",
+      "steps": [
+        "Edge controls enforce CORS for AllowedOrigin, API Gateway throttling (10 rps / burst 20), strict Pydantic schemas, 256 KB body limit, and India bounding box.",
+        "If Open-Meteo fails, fall back to cached forecast under 12 hours old or return INSUFFICIENT_DATA (HTTP 200).",
+        "If Polly fails, return full Hindi and English transcripts with audio_status unavailable.",
+        "Unknown replay scenarios return 404 and never fall back to live weather.",
+        "Conflicting action status reversals return 409 invalid_transition via conditional DynamoDB writes.",
+        "Storage uses least-privilege IAM, private S3 with Block Public Access, SSE, non-TLS denial, and 1-day/7-day lifecycle rules."
+      ]
+    }
+  ]
+}

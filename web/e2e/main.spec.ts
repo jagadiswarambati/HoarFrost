@@ -232,3 +232,43 @@ test("judge path with mocked API passes axe on / and /tonight/", async ({ page }
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(scrollWidth).toBeLessThanOrEqual(321);
 });
+
+test("/architecture renders SVGs with alt text, opens Text version, passes axe, 320px safe", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "How it works" }).click();
+  await page.waitForURL("**/architecture/");
+  await expect(page.getByRole("heading", { name: "How Hoarfrost works" })).toBeVisible();
+
+  const imgs = page.locator("img.diagram-img");
+  const count = await imgs.count();
+  expect(count).toBe(6);
+  for (let i = 0; i < count; i++) {
+    const img = imgs.nth(i);
+    const alt = await img.getAttribute("alt");
+    expect(alt && alt.trim().length > 10).toBe(true);
+    const loaded = await img.evaluate(
+      (el) => el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0
+    );
+    expect(loaded).toBe(true);
+  }
+
+  const summaries = page.locator("summary.text-version-summary");
+  const sCount = await summaries.count();
+  expect(sCount).toBe(count);
+  for (let i = 0; i < sCount; i++) {
+    await summaries.nth(i).click();
+  }
+  await expect(page.locator("details.text-version[open]")).toHaveCount(count);
+
+  const archAxe = await new AxeBuilder({ page }).analyze();
+  const archSerious = archAxe.violations.filter((v) =>
+    ["serious", "critical"].includes(v.impact ?? "")
+  );
+  expect(archSerious).toEqual([]);
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(scrollWidth).toBeLessThanOrEqual(321);
+});

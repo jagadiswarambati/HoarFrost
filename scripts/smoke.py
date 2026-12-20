@@ -472,6 +472,35 @@ def step_s9_modules(api_url: str | None) -> str:
     return f"ramesh={r_mods} wheat={w_mods} warm=0_modules"
 
 
+@register("S15", "architecture SVGs and index.json match ARCHITECTURE.md (A1)", requires_live=False)
+def step_s15_architecture_assets(api_url: str | None) -> str:
+    _ = api_url
+    import hashlib
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    arch_md = root / "ARCHITECTURE.md"
+    index_path = root / "web" / "public" / "architecture" / "index.json"
+    if not arch_md.is_file():
+        raise AssertionError("ARCHITECTURE.md missing")
+    if not index_path.is_file():
+        raise AssertionError("web/public/architecture/index.json missing")
+    idx = json.loads(index_path.read_text(encoding="utf-8"))
+    expected = hashlib.sha256(arch_md.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    if idx.get("architecture_sha256") != expected:
+        raise AssertionError("index.json hash does not match ARCHITECTURE.md")
+    diagrams = idx.get("diagrams") or []
+    if not diagrams:
+        raise AssertionError("index.json contains no diagrams")
+    for item in diagrams:
+        svg = index_path.parent / str(item.get("file", ""))
+        if not svg.is_file() or svg.stat().st_size == 0:
+            raise AssertionError(f"missing or empty SVG: {svg}")
+        if not item.get("summary") or not item.get("steps"):
+            raise AssertionError(f"missing summary/steps for {item.get('file')}")
+    return f"{len(diagrams)} SVGs + index.json hash match"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the Hoarfrost smoke ladder.")
     parser.add_argument("--api", default=None, help="Base URL of the deployed HTTP API")

@@ -23,4 +23,4 @@ Source: `PROMPT.md` section 5. Each layer updates the `Test` and `Status` column
 | R17 | Operations: logs, metrics, alarms, runbook | L1, L11 | `scripts/smoke.py` (`S0`), `.github/workflows/ci.yml` | In progress (L0 skeleton) |
 | R18 | Cost and sustainability | L1, L11 | — | Not started (L1) |
 | R19 | Docs, demo pack, preflight, submission | L12 | `scripts/verify_rules.py` (root docs check) | In progress (L0 docs) |
-| R20 | Architecture flowcharts visible in the website (`/architecture`) and generated from `ARCHITECTURE.md` | A1 | — | Not started (A1) |
+| R20 | Architecture flowcharts visible in the website (`/architecture`) and generated from `ARCHITECTURE.md` | A1 | `ArchitectureViewer.test.tsx`, `e2e/main.spec.ts`, `verify_rules.py` (E36), smoke `S15` | Done (A1; Amplify H2 deploy pending) |

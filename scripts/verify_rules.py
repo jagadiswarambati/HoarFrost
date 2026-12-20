@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import ast
+import hashlib
+import json
 import re
 import subprocess
 from dataclasses import dataclass
@@ -216,6 +218,82 @@ def check_commit_timestamps() -> CheckResult:
     )
 
 
+def _normalize_route_shape(path: str) -> str:
+    return re.sub(r"\{[^}]+\}", "{param}", path)
+
+
+def check_architecture_drift() -> CheckResult:
+    """E36 / A-4: ensure ARCHITECTURE.md matches openapi.json, template.yaml, and SVGs."""
+    arch_path = ROOT / "ARCHITECTURE.md"
+    openapi_path = ROOT / "docs" / "openapi.json"
+    template_path = ROOT / "template.yaml"
+    index_path = ROOT / "web" / "public" / "architecture" / "index.json"
+
+    if not arch_path.is_file():
+        return CheckResult("A-4/E36 architecture drift", "FAIL", "ARCHITECTURE.md missing")
+    arch_text = arch_path.read_text(encoding="utf-8")
+
+    issues: list[str] = []
+
+    # (a) Every route in docs/openapi.json must be named in ARCHITECTURE.md
+    if openapi_path.is_file():
+        spec = json.loads(openapi_path.read_text(encoding="utf-8"))
+        arch_shapes = {
+            _normalize_route_shape(m.group(0))
+            for m in re.finditer(r"/[a-zA-Z0-9_{}/-]+", arch_text)
+        }
+        for route in sorted((spec.get("paths") or {}).keys()):
+            if _normalize_route_shape(route) not in arch_shapes:
+                issues.append(f"route missing in ARCHITECTURE.md: {route}")
+
+    # (b) Every AWS service used in template.yaml must appear in system-context mermaid block
+    mermaid_blocks = re.findall(r"```mermaid\n(.*?)```", arch_text, flags=re.S)
+    sys_ctx = mermaid_blocks[0].lower() if mermaid_blocks else ""
+    if template_path.is_file():
+        tpl = template_path.read_text(encoding="utf-8")
+        service_checks = [
+            ("Lambda", r"AWS::Serverless::Function|AWS::Lambda::Function", "lambda"),
+            ("ApiGateway", r"AWS::Serverless::HttpApi|AWS::ApiGateway", "api gateway"),
+            ("DynamoDB", r"AWS::DynamoDB::Table", "dynamodb"),
+            ("S3", r"AWS::S3::Bucket", "s3"),
+            ("Scheduler", r"AWS::Scheduler::Schedule", "scheduler"),
+            ("SQS", r"AWS::SQS::Queue", "sqs"),
+            ("Polly", r"polly:SynthesizeSpeech", "polly"),
+            ("Transcribe", r"transcribe:StartTranscriptionJob", "transcribe"),
+            ("Bedrock", r"bedrock:InvokeModel|bedrock:Converse", "bedrock"),
+        ]
+        for label, tpl_pat, ctx_token in service_checks:
+            if re.search(tpl_pat, tpl) and ctx_token not in sys_ctx:
+                issues.append(f"service {label} in template.yaml missing from system context")
+
+    # (c) Generated SVGs and index.json hash must match ARCHITECTURE.md
+    if not index_path.is_file():
+        issues.append("web/public/architecture/index.json missing")
+    else:
+        idx = json.loads(index_path.read_text(encoding="utf-8"))
+        expected_hash = hashlib.sha256(arch_path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        if idx.get("architecture_sha256") != expected_hash:
+            issues.append(
+                "architecture SVGs out of date (hash mismatch with ARCHITECTURE.md; "
+                "run scripts/generate_arch_assets.py)"
+            )
+        diagrams = idx.get("diagrams") or []
+        if not diagrams:
+            issues.append("index.json has no diagrams")
+        for d in diagrams:
+            svg_file = index_path.parent / str(d.get("file", ""))
+            if not svg_file.is_file():
+                issues.append(f"missing SVG file: {svg_file.name}")
+
+    if issues:
+        return CheckResult("A-4/E36 architecture drift", "FAIL", "; ".join(issues))
+    return CheckResult(
+        "A-4/E36 architecture drift",
+        "PASS",
+        "Routes, AWS services, SVGs, and ARCHITECTURE.md hash match",
+    )
+
+
 def main() -> int:
     checks = [
         check_root_documents(),
@@ -225,6 +303,7 @@ def main() -> int:
         check_prompt_roles(),
         check_readme_banned_claims(),
         check_commit_timestamps(),
+        check_architecture_drift(),
     ]
     failed = False
     for res in checks:
