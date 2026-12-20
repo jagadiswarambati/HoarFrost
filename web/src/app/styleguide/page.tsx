@@ -19,16 +19,16 @@ export const metadata: Metadata = {
 };
 
 const TOKENS = [
-  { name: "--night-900", hex: "#0B1220", role: "Page background" },
-  { name: "--night-800", hex: "#111B2E", role: "Opaque cards & panels" },
-  { name: "--night-700", hex: "#1B2A44", role: "Borders & dividers" },
-  { name: "--text", hex: "#EAF2FA", role: "Primary text (16.6:1)" },
-  { name: "--muted", hex: "#B6C4D8", role: "Secondary text (10.6:1)" },
-  { name: "--frost", hex: "#7CCBF2", role: "Links, focus, CTA (10.4:1)" },
-  { name: "--low", hex: "#5EE28A", role: "LOW badge (11.3:1)" },
-  { name: "--watch", hex: "#FBBF24", role: "WATCH badge (11.2:1)" },
-  { name: "--high", hex: "#FF8A8A", role: "HIGH badge (8.3:1)" },
-  { name: "--on-frost", hex: "#04121F", role: "Text on frost button (10.5:1)" },
+  { name: "--bg", hex: "var(--bg)", role: "Page background (dark #14181B / light #F6F3EC)" },
+  { name: "--surface", hex: "var(--surface)", role: "Surface (dark #1C2226 / light #FFFFFF)" },
+  { name: "--line", hex: "var(--line)", role: "1 px rule (dark #2E383E / light #D9D3C7)" },
+  { name: "--text", hex: "var(--text)", role: "Primary text (>= 14.2:1)" },
+  { name: "--muted", hex: "var(--muted)", role: "Secondary text (>= 5.6:1)" },
+  { name: "--accent", hex: "var(--accent)", role: "Primary CTA (amber / ochre)" },
+  { name: "--cold", hex: "var(--cold)", role: "Temp line & focus ring (teal)" },
+  { name: "--ok", hex: "var(--ok)", role: "LOW risk (sage / green)" },
+  { name: "--watch", hex: "var(--watch)", role: "WATCH risk (= --accent)" },
+  { name: "--high", hex: "var(--high)", role: "HIGH risk (coral / brick)" },
 ];
 
 export default function StyleguidePage() {

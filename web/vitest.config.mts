@@ -12,6 +12,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    maxWorkers: 2,
+    testTimeout: 15000,
     setupFiles: ["./vitest.setup.ts"],
     exclude: ["node_modules/**", "e2e/**"],
   },

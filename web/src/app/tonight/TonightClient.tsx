@@ -30,6 +30,7 @@ import {
   type ScenarioInfo,
   type TonightResponse,
 } from "@/lib/api";
+import { publishTonightLevel } from "@/lib/navContext";
 import { buildPlaceLabel, saveFarm } from "@/lib/savedFarms";
 
 export function TonightClient() {
@@ -113,6 +114,7 @@ export function TonightClient() {
         if (!active) return;
         setProfile(hh);
         setTonight(tonightData);
+        publishTonightLevel(tonightData.assessment.level);
         saveFarm({
           id: hh.household_id,
           first_name: hh.first_name,
@@ -277,10 +279,10 @@ export function TonightClient() {
             <option value="8pm">8 PM (includes heater safety)</option>
           </select>
           <Link
-            href={`/trends/?hh=${encodeURIComponent(householdId)}`}
+            href={`/analytics/?hh=${encodeURIComponent(householdId)}`}
             className="btn btn-secondary"
           >
-            Past 14 nights
+            Analytics (14d / 12m)
           </Link>
           <Link
             href={`/advisor/?hh=${encodeURIComponent(householdId)}`}

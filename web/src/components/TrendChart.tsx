@@ -117,7 +117,7 @@ export function TrendChart({ nights }: TrendChartProps) {
                   y={Math.max(padT, Math.min(padT + plotH, thresholdY))}
                   width={plotW}
                   height={Math.max(0, padT + plotH - Math.max(padT, thresholdY))}
-                  fill="#ff8a8a"
+                  fill="var(--high)"
                   fillOpacity="0.14"
                 />
                 <line
@@ -125,7 +125,7 @@ export function TrendChart({ nights }: TrendChartProps) {
                   y1={thresholdY}
                   x2={padL + plotW}
                   y2={thresholdY}
-                  stroke="#fbbf24"
+                  stroke="var(--watch)"
                   strokeWidth="2"
                   strokeDasharray="6 4"
                 />
@@ -133,7 +133,7 @@ export function TrendChart({ nights }: TrendChartProps) {
                   x={padL + plotW - 4}
                   y={Math.max(padT + 12, thresholdY - 5)}
                   textAnchor="end"
-                  fill="#fbbf24"
+                  fill="var(--watch)"
                   fontSize="11"
                   fontWeight="700"
                 >
@@ -151,14 +151,14 @@ export function TrendChart({ nights }: TrendChartProps) {
                     y1={y}
                     x2={padL + plotW}
                     y2={y}
-                    stroke="#1b2a44"
+                    stroke="var(--line)"
                     strokeWidth="1"
                   />
                   <text
                     x={padL - 8}
                     y={y + 4}
                     textAnchor="end"
-                    fill="#b6c4d8"
+                    fill="var(--muted)"
                     fontSize="11"
                     aria-hidden="true"
                   >
@@ -171,7 +171,7 @@ export function TrendChart({ nights }: TrendChartProps) {
             {plottable.length > 1 && (
               <polyline
                 fill="none"
-                stroke="#7ccbf2"
+                stroke="var(--cold)"
                 strokeWidth="2.5"
                 strokeLinejoin="round"
                 strokeLinecap="round"
@@ -188,8 +188,8 @@ export function TrendChart({ nights }: TrendChartProps) {
                   {isHigh ? (
                     <polygon
                       points={`${cx},${cy - 7} ${cx + 6.5},${cy + 5} ${cx - 6.5},${cy + 5}`}
-                      fill="#ff8a8a"
-                      stroke="#0b1220"
+                      fill="var(--high)"
+                      stroke="var(--bg)"
                       strokeWidth="1.5"
                     />
                   ) : (
@@ -197,8 +197,8 @@ export function TrendChart({ nights }: TrendChartProps) {
                       cx={cx}
                       cy={cy}
                       r={4}
-                      fill={night.level === "WATCH" ? "#fbbf24" : "#5ee28a"}
-                      stroke="#0b1220"
+                      fill={night.level === "WATCH" ? "var(--watch)" : "var(--ok)"}
+                      stroke="var(--bg)"
                       strokeWidth="1.5"
                     />
                   )}

@@ -177,6 +177,12 @@ Resources:
             ApiId: !Ref HoarfrostHttpApi
             Path: /households/{id}/suggestions
             Method: GET
+        HouseholdAnalyticsGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HoarfrostHttpApi
+            Path: /households/{id}/analytics
+            Method: GET
         TonightGet:
           Type: HttpApi
           Properties:

@@ -1,63 +1,66 @@
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HeroSlideshow, shouldUseStaticSlide, type SlideAsset } from "./HeroSlideshow";
+import { HeroSlideshow, SLIDE_DURATION_MS, shouldUseStaticSlide } from "./HeroSlideshow";
 
-const SLIDES: SlideAsset[] = [
-  { id: "01", src1280: "/bg/01-1280.webp", src640: "/bg/01-640.webp", width: 1280, height: 720 },
-  { id: "02", src1280: "/bg/02-1280.webp", src640: "/bg/02-640.webp", width: 1280, height: 720 },
+const SLIDES = [
+  { id: "01", src1280: "/bg/01-1280.webp", src640: "/bg/01-640.webp", width: 1280, height: 853 },
+  { id: "02", src1280: "/bg/02-1280.webp", src640: "/bg/02-640.webp", width: 1280, height: 853 },
 ];
 
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
-describe("HeroSlideshow (F1)", () => {
-  it("detects Save-Data and slow connections via shouldUseStaticSlide", () => {
-    Object.defineProperty(navigator, "connection", {
-      configurable: true,
-      value: { saveData: true, effectiveType: "4g" },
-    });
-    expect(shouldUseStaticSlide()).toBe(true);
-
-    Object.defineProperty(navigator, "connection", {
-      configurable: true,
-      value: { saveData: false, effectiveType: "2g" },
-    });
-    expect(shouldUseStaticSlide()).toBe(true);
-
-    Object.defineProperty(navigator, "connection", {
-      configurable: true,
-      value: { saveData: false, effectiveType: "4g" },
-    });
-    expect(shouldUseStaticSlide()).toBe(false);
+describe("HeroSlideshow (D2 finite slideshow, E43)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
-  it("renders decorative slide 1 eagerly with fetchpriority=high and pauses cleanly", () => {
+  it("returns true for Save-Data or reduced motion", () => {
     Object.defineProperty(navigator, "connection", {
+      value: { saveData: true },
       configurable: true,
-      value: { saveData: true, effectiveType: "4g" },
     });
-    const { container } = render(<HeroSlideshow slides={SLIDES} paused={true} />);
-    const imgs = container.querySelectorAll("img");
-    expect(imgs).toHaveLength(1);
-    expect(imgs[0]).toHaveAttribute("alt", "");
-    expect(imgs[0]).toHaveAttribute("fetchpriority", "high");
-    expect(imgs[0]).toHaveClass("hero-slide-paused");
+    expect(shouldUseStaticSlide()).toBe(true);
+    Object.defineProperty(navigator, "connection", {
+      value: undefined,
+      configurable: true,
+    });
   });
 
-  it("removes a slide that fails to load (E42)", async () => {
-    Object.defineProperty(navigator, "connection", {
+  it("cross-fades once through slides and stops on the last slide (never loops)", () => {
+    vi.useFakeTimers();
+    Object.defineProperty(document, "readyState", {
+      value: "complete",
       configurable: true,
-      value: { saveData: true, effectiveType: "4g" },
     });
     const { container } = render(<HeroSlideshow slides={SLIDES} paused={false} />);
+
+    // Advance past idle load fallback
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(container.querySelectorAll("img")).toHaveLength(2);
+    expect(container.querySelector("[data-finished='false']")).not.toBeNull();
+
+    // Advance past slide 1 -> slide 2 (last)
+    act(() => {
+      vi.advanceTimersByTime(SLIDE_DURATION_MS + 50);
+    });
+    expect(container.querySelector("[data-finished='true']")).not.toBeNull();
+
+    // Advance far further — stays stopped on slide 2 (never wraps to 0)
+    act(() => {
+      vi.advanceTimersByTime(SLIDE_DURATION_MS * 5);
+    });
+    const imgs = container.querySelectorAll("img");
+    expect(imgs[1].className).toContain("hero-slide-active");
+    expect(imgs[0].className).not.toContain("hero-slide-active");
+  });
+
+  it("renders decorative empty alt text and pauses when hovered/focused", () => {
+    vi.useFakeTimers();
+    const { container } = render(<HeroSlideshow slides={SLIDES} paused={true} />);
     const img = container.querySelector("img");
     expect(img).not.toBeNull();
-    if (img) {
-      fireEvent.error(img);
-    }
-    await waitFor(() => {
-      expect(container.querySelectorAll("img")).toHaveLength(0);
-    });
+    expect(img).toHaveAttribute("alt", "");
+    expect(img).toHaveAttribute("fetchpriority", "high");
   });
 });

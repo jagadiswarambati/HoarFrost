@@ -246,6 +246,22 @@
   - Tests: `web/src/lib/offline.test.ts`, Playwright test validating `manifest.webmanifest`, both icons, `sw.js`, real `context.setOffline(true)` reload serving cached `/tonight/` with EN/HI offline stale banner, and axe clean (`8/8` passing).
   - **Note on web deploy:** `H2` Amplify Hosting app creation remains blocked by AWS account quota (`LimitExceededException` in `ap-south-1`), so `./scripts/deploy.sh web` cannot run until the account slot/quota is resolved; static build (`web/out/`) and local checks are ready.
 
+### Polish & Analytics Pass (`PROMPT_POLISH.md`, D1–D6) (2026-12-20)
+
+- **Role:** AWS Amplify Hosting frontend engineer & serverless Python engineer (WCAG 2.2 AA; Performance, Security, Reliability, Accessibility).
+- **What now exists:**
+  - **D1 — Analytics (`/analytics/` + `GET /households/{id}/analytics?months=1..12`):** pure domain aggregation (`domain/analytics.py`, daily cap `analytics: 30`), Open-Meteo Historical Archive API (`fetch_archive_range`) + `past_days=14` forecast gap fill, TTL-checked monthly cache (`CACHE#{lat},{lon}` / `MONTH#{yyyy-mm}#{crop_key}#{field_position}`), `MonthBarChart` SVG stacked HIGH/WATCH chart (with `role="img"` + table toggle), `HeatStrip`, `TrendChart`, pattern summary, Open-Meteo attribution, and `/trends/` redirect preserving `?hh=`.
+  - **D2 — Finite slideshow & removals:** removed `"Pause slideshow / Play slideshow"` button and `"How it works"` link/copy everywhere (kept `/architecture/`). `HeroSlideshow` plays once and stops permanently on the last photo, pauses on hover/focus, and stays static under reduced-motion/Save-Data/2g (`ADR-0008`).
+  - **D3 — Demo-only `/signup/` & `/login/`:** `DemoAuthForm` + `demoAuth.ts` (`hoarfrost.demo_auth.v1`) storing **only** `{name, signedInAt}` with `noValidate` and `"Demo mode: type anything and press the button."` note; never stores email/password; no Cognito.
+  - **D4 — Dual themes (`dark` "night field" & `light` "paper"):** exact `3.2` CSS tokens, static pre-paint `web/public/theme-init.js` (zero `dangerouslySetInnerHTML`, `react/no-danger` clean), `ThemeToggle` (`aria-pressed`), `scripts/contrast_check.py` passing `41/41` checks across both themes.
+  - **D5 — Anti-slop audit:** `scripts/anti_slop_audit.py` passes (`0 banned phrases, 0 purple hexes, 1 scrim-only gradient, 0 emoji`). Source Serif 4 + Inter + Noto Sans Devanagari, `6px` radii, flat rules, `tabular-nums`, `SampleReadingBand` with FAO link.
+  - **D6 — Dynamic left sidebar:** `SidebarShell.tsx` (`240px`/`64px` desktop persisted in `localStorage`, `<1024px` focus-trapped drawer with Escape/backdrop close + instant snap `transition: none` so `320px` resize never overflows), wordmark-only top bar + `ThemeToggle` + drawer toggle.
+  - **Architecture explainer (`/architecture/`):** 7 sections reading live metadata from `scripts/generate_build_meta.py` (`web/src/lib/buildMeta.json`), SVGs regenerated for `ARCHITECTURE.md` (`E36` drift guard green).
+  - **Verification:** `ruff`, `eslint`, `prettier`, `mypy` (`37` files), `pytest` (`164 passed`, `89.80%` cov), `vitest` (`20` files, `49` tests), `verify_rules.py` (`9/9`), `contrast_check.py` (`41/41`), `anti_slop_audit.py` (pass), `next build` (`12/12` static routes), Playwright `10/10` (`36.0s`, zero serious/critical axe in BOTH dark & light themes, `320px` safe).
+  - **Live AWS deploy (`ap-south-1`, stack `hoarfrost`):** `sam validate --lint`, `sam build`, `sam deploy` succeeded. Live smoke ladder `S0`–`S21` (`16/16`) PASS (`S21: months=12 high_12m=4 months=0/13 -> 400`, `4269.1 ms`).
+  - **Screenshots:** `docs/screenshots/{home,tonight,analytics,architecture}-{dark,light}.png` (8 images captured & visually inspected).
+  - **Blockers / Not run:** `./scripts/deploy.sh web` remains blocked by AWS Amplify app quota (`LimitExceededException` occupied by untouched `campuspilot` app). `lighthouse` CLI is not installed locally.
+
 
 
 

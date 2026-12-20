@@ -1,7 +1,7 @@
 # RULES.md — Hoarfrost engineering rules (v3)
 
 > Every human and every AI coding agent MUST read this file first.
-> **Precedence:** this file beats `PROMPT.md`. If a rule is impossible, write an ADR in `docs/adr/`; never break it silently.
+> **Precedence:** this file beats `PROMPT.md`. Explicit owner decisions **D1–D6** in `PROMPT_POLISH.md` section 1 (Analytics tab, finite slideshow / remove "How it works", demo-only `/signup/` & `/login/` storing only `{name, signedInAt}`, dual dark/light themes, anti-slop rules, dynamic left sidebar) override `PROMPT_FRONTEND.md` and `P-3` solely for those mock session routes (no real auth/Cognito added). If a rule is impossible, write an ADR in `docs/adr/`; never break it silently.
 > **Keywords:** MUST = the layer is not done without it. SHOULD = do it unless an ADR says why not. NEVER = forbidden.
 > **Every rule has an ID and a "Verified by" column.** A rule with no check is a wish. `scripts/verify_rules.py` (created in L0, extended per layer) runs the automatic checks; the rest are checked by hand in L11 and recorded in `docs/well-architected.md`.
 

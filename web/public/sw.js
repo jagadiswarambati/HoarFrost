@@ -1,13 +1,16 @@
 /* Minimal Hoarfrost service worker (F7): app shell + last /tonight response with explicit stale marker. */
-const SHELL_CACHE = "hoarfrost-shell-v1";
+const SHELL_CACHE = "hoarfrost-shell-v2";
 const TONIGHT_CACHE = "hoarfrost-tonight-v1";
 const SHELL_URLS = [
   "/",
   "/tonight/",
+  "/analytics/",
   "/farms/",
-  "/trends/",
   "/advisor/",
   "/architecture/",
+  "/login/",
+  "/signup/",
+  "/theme-init.js",
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",

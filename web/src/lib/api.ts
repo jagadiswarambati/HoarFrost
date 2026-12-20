@@ -257,6 +257,37 @@ export interface CropSuggestionsResponse {
   disclaimer: string;
 }
 
+export interface MonthlyFrostStat {
+  month: string;
+  nights_high: number;
+  nights_watch: number;
+  nights_total: number;
+  coldest_c: number | null;
+  coldest_date: string | null;
+  mean_min_ground_c: number | null;
+}
+
+export interface AnalyticsSummary {
+  high_nights_12m: number;
+  worst_month: string | null;
+  coldest_c: number | null;
+  coldest_date: string | null;
+  this_winter_vs_last_pct: number | null;
+  first_frost_date?: string | null;
+  last_frost_date?: string | null;
+  longest_high_run?: number;
+}
+
+export interface AnalyticsResponse {
+  nights: HistoryNight[];
+  months: MonthlyFrostStat[];
+  summary: AnalyticsSummary;
+  threshold_c: number;
+  crop: string;
+  data_source: "recomputed";
+  note: string;
+}
+
 export const DEMO_HOUSEHOLD_PAYLOAD: HouseholdCreatePayload = {
   first_name: "Ramesh",
   language: "hi-IN",
@@ -426,5 +457,11 @@ export async function verifyAdvisorOutput(payload: {
 export async function getCropSuggestions(householdId: string): Promise<CropSuggestionsResponse> {
   return requestJson<CropSuggestionsResponse>(
     `/households/${encodeURIComponent(householdId)}/suggestions`
+  );
+}
+
+export async function getAnalytics(householdId: string, months = 12): Promise<AnalyticsResponse> {
+  return requestJson<AnalyticsResponse>(
+    `/households/${encodeURIComponent(householdId)}/analytics?months=${encodeURIComponent(String(months))}`
   );
 }

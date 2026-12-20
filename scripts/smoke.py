@@ -673,6 +673,48 @@ def step_s19_suggestions(api_url: str | None) -> str:
     return f"exposed={len(exposed)} consider={len(consider)} disclaimer ok"
 
 
+@register(
+    "S21",
+    "analytics returns monthly rows (<=12) and rejects months=0/13 with 400",
+    requires_live=True,
+)
+def step_s21_analytics(api_url: str | None) -> str:
+    assert api_url is not None
+    base = api_url.rstrip("/")
+    hh_id = _STATE.get("household_id")
+    if not hh_id:
+        st, _, created = _http_request(
+            f"{base}/households", method="POST", body=json.dumps(DEMO_PROFILE)
+        )
+        if st != 201:
+            raise AssertionError(f"S21 helper create failed: {st} {created}")
+        hh_id = str(created["household_id"])
+        _STATE["household_id"] = hh_id
+
+    st_ok, _, body = _http_request(f"{base}/households/{hh_id}/analytics?months=12", method="GET")
+    if st_ok != 200:
+        raise AssertionError(f"S21 expected 200, got {st_ok}: {body}")
+    months = body.get("months") or []
+    if body.get("data_source") != "recomputed":
+        raise AssertionError(
+            f"S21 expected data_source='recomputed', got {body.get('data_source')}"
+        )
+    if "not sensor readings" not in str(body.get("note", "")).lower():
+        raise AssertionError(f"S21 missing honesty note: {body.get('note')!r}")
+    if len(months) > 12:
+        raise AssertionError(f"S21 expected <= 12 months, got {len(months)}")
+
+    for bad in ("0", "13"):
+        st_bad, _, body_bad = _http_request(
+            f"{base}/households/{hh_id}/analytics?months={bad}", method="GET"
+        )
+        if st_bad != 400:
+            raise AssertionError(f"S21 months={bad} expected 400, got {st_bad}: {body_bad}")
+        _assert_error_model(body_bad, f"S21:months={bad}")
+
+    return f"months={len(months)} high_12m={body['summary']['high_nights_12m']} months=0/13 -> 400"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the Hoarfrost smoke ladder.")
     parser.add_argument("--api", default=None, help="Base URL of the deployed HTTP API")

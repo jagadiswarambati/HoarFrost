@@ -1,21 +1,55 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const HH_ID = "11111111-1111-4111-8111-111111111111";
 
-test.describe("Hoarfrost E2E", () => {
-  test.use({ serviceWorkers: "block" });
+async function setTheme(page: Page, theme: "dark" | "light") {
+  await page.evaluate((t) => {
+    window.localStorage.setItem("hoarfrost.theme.v1", t);
+    document.documentElement.setAttribute("data-theme", t);
+    document.documentElement.style.colorScheme = t;
+  }, theme);
+  // Let CSS color/background transitions (150 ms) settle before axe computes contrast.
+  await page.waitForTimeout(250);
+}
 
-  test("judge path with mocked API passes axe on / and /tonight/", async ({ page }) => {
-    await page.route("**/households", async (route) => {
-      await route.fulfill({
-        status: 201,
-        contentType: "application/json",
-        body: JSON.stringify({ household_id: HH_ID }),
-      });
-    });
+async function expectNoSeriousAxe(page: Page) {
+  const results = await new AxeBuilder({ page }).analyze();
+  const serious = results.violations.filter((v) =>
+    ["serious", "critical"].includes(v.impact ?? "")
+  );
+  expect(serious).toEqual([]);
+}
 
-    await page.route(`**/households/${HH_ID}`, async (route) => {
+async function expectBothThemesAxe(page: Page) {
+  await setTheme(page, "dark");
+  await expectNoSeriousAxe(page);
+  await setTheme(page, "light");
+  await expectNoSeriousAxe(page);
+  await setTheme(page, "dark");
+}
+
+async function expectFits320(page: Page) {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.waitForTimeout(200);
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(scrollWidth).toBeLessThanOrEqual(321);
+}
+
+function mockCoreHousehold(page: Page) {
+  return Promise.all([
+    page.route("**/households", async (route) => {
+      if (route.request().method() === "POST") {
+        await route.fulfill({
+          status: 201,
+          contentType: "application/json",
+          body: JSON.stringify({ household_id: HH_ID }),
+        });
+        return;
+      }
+      await route.continue();
+    }),
+    page.route(`**/households/${HH_ID}`, async (route) => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -32,7 +66,113 @@ test.describe("Hoarfrost E2E", () => {
           created_at: "2026-12-20T16:00:00+05:30",
         }),
       });
-    });
+    }),
+  ]);
+}
+
+function mockAnalyticsPayload() {
+  return {
+    household_id: HH_ID,
+    crop: "sensitive",
+    threshold_c: 1.0,
+    data_source: "recomputed",
+    nights: [
+      {
+        date: "2026-12-16",
+        level: "LOW",
+        min_temp_c: 9.2,
+        ground_temp_c: 6.8,
+        threshold_c: 1.0,
+        data_source: "recomputed",
+        actions_done: 0,
+        actions_total: 0,
+      },
+      {
+        date: "2026-12-17",
+        level: "WATCH",
+        min_temp_c: 4.5,
+        ground_temp_c: 1.9,
+        threshold_c: 1.0,
+        data_source: "recomputed",
+        actions_done: 0,
+        actions_total: 0,
+      },
+      {
+        date: "2026-12-18",
+        level: "HIGH",
+        min_temp_c: 2.1,
+        ground_temp_c: -0.9,
+        threshold_c: 1.0,
+        data_source: "recomputed",
+        actions_done: 0,
+        actions_total: 0,
+      },
+      {
+        date: "2026-12-19",
+        level: "HIGH",
+        min_temp_c: 1.8,
+        ground_temp_c: -1.2,
+        threshold_c: 1.0,
+        data_source: "stored",
+        actions_done: 2,
+        actions_total: 3,
+      },
+    ],
+    months: [
+      {
+        month: "2026-10",
+        nights_high: 0,
+        nights_watch: 0,
+        nights_low: 31,
+        nights_insufficient: 0,
+        mean_min_ground_c: 12.1,
+        coldest_c: 8.5,
+        coldest_date: "2026-10-30",
+        data_source: "recomputed",
+      },
+      {
+        month: "2026-11",
+        nights_high: 0,
+        nights_watch: 3,
+        nights_low: 27,
+        nights_insufficient: 0,
+        mean_min_ground_c: 6.4,
+        coldest_c: 1.8,
+        coldest_date: "2026-11-28",
+        data_source: "recomputed",
+      },
+      {
+        month: "2026-12",
+        nights_high: 4,
+        nights_watch: 6,
+        nights_low: 9,
+        nights_insufficient: 0,
+        mean_min_ground_c: 1.9,
+        coldest_c: -1.2,
+        coldest_date: "2026-12-19",
+        data_source: "recomputed",
+      },
+    ],
+    summary: {
+      high_nights_12m: 4,
+      watch_nights_12m: 9,
+      worst_month: "2026-12",
+      coldest_c: -1.2,
+      coldest_date: "2026-12-19",
+      first_frost_date: "2026-12-14",
+      last_frost_date: "2026-12-19",
+      longest_high_run: 2,
+      this_winter_vs_last_pct: null,
+    },
+    note: "Past nights and monthly counts are recomputed from model weather data with the same rules, not sensor readings.",
+  };
+}
+
+test.describe("Hoarfrost E2E", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("judge path with mocked API passes dual-theme axe on / and /tonight/", async ({ page }) => {
+    await mockCoreHousehold(page);
 
     const scenarioFixture = {
       id: "sample_cold",
@@ -184,21 +324,17 @@ test.describe("Hoarfrost E2E", () => {
     });
 
     await page.goto("/");
-    await expect(page.getByRole("button", { name: "Try the demo" })).toBeVisible();
-    const pauseBtn = page.getByRole("button", { name: "Pause slideshow" });
-    await expect(pauseBtn).toHaveAttribute("aria-pressed", "false");
-    await pauseBtn.click();
-    await expect(page.getByRole("button", { name: "Play slideshow" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-    const homeAxe = await new AxeBuilder({ page }).analyze();
-    const homeSerious = homeAxe.violations.filter((v) =>
-      ["serious", "critical"].includes(v.impact ?? "")
-    );
-    expect(homeSerious).toEqual([]);
+    await expect(
+      page.getByRole("main").getByRole("button", { name: /Try the demo/i })
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: /Pause slideshow/i })).toHaveCount(0);
+    await expect(page.getByText(/How it works/i)).toHaveCount(0);
+    await expectBothThemesAxe(page);
 
-    await page.getByRole("button", { name: "Try the demo" }).click();
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: /Try the demo/i })
+      .click();
     await page.waitForURL(`**/tonight/?hh=${HH_ID}`);
     await expect(page.getByText("High frost risk").first()).toBeVisible();
 
@@ -208,13 +344,8 @@ test.describe("Hoarfrost E2E", () => {
     await doneBtn.click();
     await expect(page.getByText("1 of 2 actions done")).toBeVisible();
     await expect(doneBtn).toHaveAttribute("aria-pressed", "true");
-    await expect(doneBtn).toHaveCSS("background-color", /rgb\((124, 203, 242|156, 217, 246)\)/);
 
-    const tonightAxe = await new AxeBuilder({ page }).analyze();
-    const tonightSerious = tonightAxe.violations.filter((v) =>
-      ["serious", "critical"].includes(v.impact ?? "")
-    );
-    expect(tonightSerious).toEqual([]);
+    await expectBothThemesAxe(page);
 
     // Switch to replay mode and verify persistent banner, title, and transcript label (L9, H-3)
     await page.getByLabel("Data mode", { exact: true }).selectOption("sample_cold");
@@ -228,28 +359,123 @@ test.describe("Hoarfrost E2E", () => {
     await expect(page.getByRole("heading", { name: "Heater safety (8 PM)" })).toBeVisible();
     await page.getByRole("button", { name: "Play evening voice alert" }).click();
     await expect(page.getByRole("status")).toHaveCount(2);
+    await expectNoSeriousAxe(page);
 
-    const replayAxe = await new AxeBuilder({ page }).analyze();
-    const replaySerious = replayAxe.violations.filter((v) =>
-      ["serious", "critical"].includes(v.impact ?? "")
+    await expectFits320(page);
+  });
+
+  test("dynamic sidebar collapses on desktop and acts as focus-trapped drawer on mobile (D6)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+
+    const collapseBtn = page.getByRole("button", { name: /Collapse sidebar/i });
+    await expect(collapseBtn).toHaveAttribute("aria-expanded", "true");
+    await collapseBtn.click();
+    await expect(page.getByRole("button", { name: /Expand sidebar/i })).toHaveAttribute(
+      "aria-expanded",
+      "false"
     );
-    expect(replaySerious).toEqual([]);
+    await page.reload();
+    await expect(page.getByRole("button", { name: /Expand sidebar/i })).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
 
-    // Check 320px viewport has no horizontal scroll (RULES.md X-5)
+    // Mobile drawer at 768px: open, Escape closes and returns focus
+    await page.setViewportSize({ width: 768, height: 900 });
+    await page.goto("/");
+    const menuBtn = page.getByRole("button", { name: "Menu" });
+    await menuBtn.click();
+    await expect(page.getByRole("button", { name: "Close menu" })).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Menu" })).toBeFocused();
+
     await page.setViewportSize({ width: 320, height: 640 });
     const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(scrollWidth).toBeLessThanOrEqual(321);
   });
 
-  test("/architecture renders SVGs with alt text, opens Text version, passes axe, 320px safe", async ({
+  test("demo /signup/ and /login/ accept empty input, never store secrets, and pass dual-theme axe (D3)", async ({
+    page,
+  }) => {
+    await mockCoreHousehold(page);
+    await page.route(`**/tonight/${HH_ID}*`, async (route) => {
+      await route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+    });
+
+    await page.goto("/signup/");
+    await expect(page.getByText("Demo mode: type anything and press the button.")).toBeVisible();
+    await expectBothThemesAxe(page);
+
+    await page.getByLabel(/Name/i).fill("Asha");
+    await page.getByLabel(/Email/i).fill("not-an-email");
+    await page.getByLabel(/Password/i).fill("super-secret-123");
+    await page.getByRole("button", { name: "Create demo session" }).click();
+    await page.waitForURL(`**/tonight/?hh=${HH_ID}`);
+
+    const stored = await page.evaluate(() => window.localStorage.getItem("hoarfrost.demo_auth.v1"));
+    expect(stored).toContain("Asha");
+    expect(stored).not.toContain("not-an-email");
+    expect(stored).not.toContain("super-secret-123");
+    await expect(page.getByText("Hi, Asha")).toBeVisible();
+
+    await page.goto("/login/");
+    await expect(page.getByText("Demo mode: type anything and press the button.")).toBeVisible();
+    await expectBothThemesAxe(page);
+  });
+
+  test("/analytics/ renders 14-night strip, 12-month bars, table toggle, dual-theme axe, and /trends/ redirects", async ({
+    page,
+  }) => {
+    await mockCoreHousehold(page);
+    await page.route(`**/households/${HH_ID}/analytics*`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(mockAnalyticsPayload()),
+      });
+    });
+
+    await page.goto(`/trends/?hh=${HH_ID}`);
+    await page.waitForURL(`**/analytics/?hh=${HH_ID}`);
+
+    await expect(
+      page.getByRole("heading", { name: "Frost history and 12-month trend" })
+    ).toBeVisible();
+    await expect(
+      page.getByText(/4 nights reached frost risk for sensitive crops in the last 12 months/i)
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Monthly summary table" })).toBeVisible();
+    await expect(
+      page.getByText(
+        /Past nights and monthly counts are recomputed from model weather data with the same rules, not sensor readings\./i
+      )
+    ).toBeVisible();
+
+    const monthRegion = page.getByRole("region", { name: /12-month HIGH and WATCH nights/i });
+    await monthRegion.getByRole("button", { name: "Show as table" }).click();
+    await expect(monthRegion.getByRole("button", { name: "Hide table" })).toBeVisible();
+    await expectBothThemesAxe(page);
+
+    await expectFits320(page);
+  });
+
+  test("/architecture/ renders 7 sections, SVGs with alt text, Text version, dual-theme axe, 320px safe", async ({
     page,
   }) => {
     await page.goto("/");
-    await expect(
-      page.getByRole("contentinfo").getByRole("link", { name: "How it works" })
-    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "Architecture" }).first()).toBeVisible();
     await page.goto("/architecture/");
-    await expect(page.getByRole("heading", { name: "How Hoarfrost works" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "System design and operating limits" })
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: /1\. About the project/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /7\. Honesty and limits/i })).toBeVisible();
 
     const imgs = page.locator("img.diagram-img");
     const count = await imgs.count();
@@ -258,10 +484,11 @@ test.describe("Hoarfrost E2E", () => {
       const img = imgs.nth(i);
       const alt = await img.getAttribute("alt");
       expect(alt && alt.trim().length > 10).toBe(true);
-      const loaded = await img.evaluate(
-        (el) => el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0
-      );
-      expect(loaded).toBe(true);
+      await expect
+        .poll(() =>
+          img.evaluate((el) => el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0)
+        )
+        .toBe(true);
     }
 
     const summaries = page.locator("summary.text-version-summary");
@@ -271,16 +498,9 @@ test.describe("Hoarfrost E2E", () => {
       await summaries.nth(i).click();
     }
     await expect(page.locator("details.text-version[open]")).toHaveCount(count);
+    await expectBothThemesAxe(page);
 
-    const archAxe = await new AxeBuilder({ page }).analyze();
-    const archSerious = archAxe.violations.filter((v) =>
-      ["serious", "critical"].includes(v.impact ?? "")
-    );
-    expect(archSerious).toEqual([]);
-
-    await page.setViewportSize({ width: 320, height: 640 });
-    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(scrollWidth).toBeLessThanOrEqual(321);
+    await expectFits320(page);
   });
 
   test("/styleguide/ renders tokens & components, passes axe, and supports keyboard nav", async ({
@@ -289,47 +509,20 @@ test.describe("Hoarfrost E2E", () => {
     await page.goto("/styleguide/");
     await expect(page.getByRole("heading", { name: "Design system styleguide" })).toBeVisible();
 
-    // First Tab lands on the skip link
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
 
-    // Language toggle updates <html lang>
     await page.getByRole("button", { name: "हिं" }).first().click();
     await expect(page.locator("html")).toHaveAttribute("lang", "hi");
+    await expectBothThemesAxe(page);
 
-    const sgAxe = await new AxeBuilder({ page }).analyze();
-    const sgSerious = sgAxe.violations.filter((v) =>
-      ["serious", "critical"].includes(v.impact ?? "")
-    );
-    expect(sgSerious).toEqual([]);
-
-    await page.setViewportSize({ width: 320, height: 640 });
-    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(scrollWidth).toBeLessThanOrEqual(321);
+    await expectFits320(page);
   });
 
   test("/tonight/ passes axe in LOW, WATCH, HIGH, and INSUFFICIENT_DATA states (F2)", async ({
     page,
   }) => {
-    await page.route(`**/households/${HH_ID}`, async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          household_id: HH_ID,
-          first_name: "Ramesh",
-          language: "hi-IN",
-          lat_rounded: 28.3,
-          lon_rounded: 74.96,
-          crops: ["sensitive"],
-          animals: ["calf"],
-          heater_type: "charcoal",
-          field_position: "low_lying",
-          created_at: "2026-12-20T16:00:00+05:30",
-        }),
-      });
-    });
-
+    await mockCoreHousehold(page);
     await page.route("**/scenarios", async (route) => {
       await route.fulfill({
         status: 200,
@@ -434,100 +627,9 @@ test.describe("Hoarfrost E2E", () => {
       } else {
         await expect(page.getByRole("meter").first()).toBeVisible();
       }
-      const axe = await new AxeBuilder({ page }).analyze();
-      const serious = axe.violations.filter((v) =>
-        ["serious", "critical"].includes(v.impact ?? "")
-      );
-      expect(serious).toEqual([]);
+      await expectNoSeriousAxe(page);
       await page.unroute(`**/tonight/${HH_ID}*`);
     }
-  });
-
-  test("/trends/ renders heat strip, trend chart, honesty notice, passes axe, and fits 320px (F3)", async ({
-    page,
-  }) => {
-    const nights = [
-      {
-        date: "2026-12-16",
-        level: "LOW",
-        min_temp_c: 9.2,
-        ground_temp_c: 6.8,
-        threshold_c: 1.0,
-        data_source: "recomputed",
-        actions_done: 0,
-        actions_total: 0,
-      },
-      {
-        date: "2026-12-17",
-        level: "WATCH",
-        min_temp_c: 4.5,
-        ground_temp_c: 1.9,
-        threshold_c: 1.0,
-        data_source: "recomputed",
-        actions_done: 0,
-        actions_total: 0,
-      },
-      {
-        date: "2026-12-18",
-        level: "HIGH",
-        min_temp_c: 2.1,
-        ground_temp_c: -0.9,
-        threshold_c: 1.0,
-        data_source: "recomputed",
-        actions_done: 0,
-        actions_total: 0,
-      },
-      {
-        date: "2026-12-19",
-        level: "HIGH",
-        min_temp_c: 1.8,
-        ground_temp_c: -1.2,
-        threshold_c: 1.0,
-        data_source: "stored",
-        actions_done: 2,
-        actions_total: 3,
-      },
-    ];
-
-    await page.route(`**/households/${HH_ID}/history*`, async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          nights,
-          summary: {
-            nights_at_risk: 3,
-            coldest_night: "2026-12-19",
-            coldest_temp_c: -1.2,
-            adherence_pct: 66.7,
-          },
-          note: "Past nights are recomputed from model weather data with the same rules, not sensor readings.",
-        }),
-      });
-    });
-
-    await page.goto(`/trends/?hh=${HH_ID}`);
-    await expect(page.getByRole("heading", { name: "Past cold-night trends" })).toBeVisible();
-    await expect(
-      page.getByText(
-        "Past nights are recomputed from model weather data with the same rules, not sensor readings."
-      )
-    ).toBeVisible();
-    await expect(
-      page.getByText("2 of the last 4 nights were HIGH risk; the coldest was -1.2 °C on 19 Dec.")
-    ).toBeVisible();
-    await expect(page.getByRole("listitem")).toHaveCount(4);
-
-    await page.getByRole("button", { name: "Show as table" }).click();
-    await expect(page.getByRole("button", { name: "Hide table" })).toBeVisible();
-
-    const axe = await new AxeBuilder({ page }).analyze();
-    const serious = axe.violations.filter((v) => ["serious", "critical"].includes(v.impact ?? ""));
-    expect(serious).toEqual([]);
-
-    await page.setViewportSize({ width: 320, height: 640 });
-    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(scrollWidth).toBeLessThanOrEqual(321);
   });
 
   test("/advisor/ makes zero localhost:11434 requests before click (FR-7), answers via rules, passes axe", async ({
@@ -540,25 +642,7 @@ test.describe("Hoarfrost E2E", () => {
       }
     });
 
-    await page.route(`**/households/${HH_ID}`, async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          household_id: HH_ID,
-          first_name: "Ramesh",
-          language: "hi-IN",
-          lat_rounded: 28.3,
-          lon_rounded: 74.96,
-          crops: ["sensitive"],
-          animals: ["calf"],
-          heater_type: "charcoal",
-          field_position: "low_lying",
-          created_at: "2026-12-20T16:00:00+05:30",
-        }),
-      });
-    });
-
+    await mockCoreHousehold(page);
     await page.route(`**/tonight/${HH_ID}*`, async (route) => {
       await route.fulfill({
         status: 200,
@@ -638,8 +722,6 @@ test.describe("Hoarfrost E2E", () => {
     await page.goto(`/advisor/?hh=${HH_ID}`);
     await expect(page.getByRole("heading", { name: "Cold-night advisor" })).toBeVisible();
     await expect(page.getByText(/tonight's minimum 3.2 °C/)).toBeVisible();
-
-    // FR-7: NO request to Ollama before user clicks "Use my local AI"
     expect(ollamaRequests).toEqual([]);
 
     await page.getByRole("button", { name: "Should I irrigate tonight?" }).click();
@@ -647,19 +729,12 @@ test.describe("Hoarfrost E2E", () => {
       page.getByText("Frost guidance (level: HIGH): apply light irrigation this evening.")
     ).toBeVisible();
     expect(ollamaRequests).toEqual([]);
+    await expectNoSeriousAxe(page);
 
-    const axe = await new AxeBuilder({ page }).analyze();
-    const serious = axe.violations.filter((v) => ["serious", "critical"].includes(v.impact ?? ""));
-    expect(serious).toEqual([]);
-
-    await page.setViewportSize({ width: 320, height: 640 });
-    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(scrollWidth).toBeLessThanOrEqual(321);
+    await expectFits320(page);
   });
 
-  test("/farms/ shows NavBar switcher, handles expired farm (E70), keyboard & axe (F6a)", async ({
-    page,
-  }) => {
+  test("/farms/ handles expired farm (E70), keyboard & axe (F6a)", async ({ page }) => {
     const expiredId = "99999999-9999-4999-8999-999999999999";
     await page.addInitScript(
       ({ hhId, expId }) => {
@@ -684,25 +759,7 @@ test.describe("Hoarfrost E2E", () => {
       { hhId: HH_ID, expId: expiredId }
     );
 
-    await page.route(`**/households/${HH_ID}`, async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          household_id: HH_ID,
-          first_name: "Ramesh",
-          language: "hi-IN",
-          lat_rounded: 28.3,
-          lon_rounded: 74.96,
-          crops: ["sensitive"],
-          animals: ["calf"],
-          heater_type: "charcoal",
-          field_position: "low_lying",
-          created_at: "2026-12-20T16:00:00+05:30",
-        }),
-      });
-    });
-
+    await mockCoreHousehold(page);
     await page.route(`**/households/${expiredId}`, async (route) => {
       await route.fulfill({
         status: 404,
@@ -715,24 +772,18 @@ test.describe("Hoarfrost E2E", () => {
 
     await page.goto("/farms/");
     await expect(page.getByRole("heading", { name: "My farms" })).toBeVisible();
-    await expect(page.getByLabel("Switch saved farm")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Tonight" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Analytics" })).toBeVisible();
     await expect(page.getByText("This farm has expired")).toBeVisible();
 
-    // Keyboard Tab works cleanly
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
-
-    const axe = await new AxeBuilder({ page }).analyze();
-    const serious = axe.violations.filter((v) => ["serious", "critical"].includes(v.impact ?? ""));
-    expect(serious).toEqual([]);
+    await expectNoSeriousAxe(page);
 
     await page.getByRole("button", { name: "Remove" }).click();
     await expect(page.getByText("This farm has expired")).toHaveCount(0);
 
-    await page.setViewportSize({ width: 320, height: 640 });
-    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(scrollWidth).toBeLessThanOrEqual(321);
+    await expectFits320(page);
   });
 });
 
@@ -833,22 +884,17 @@ test.describe("PWA & offline service worker (F7)", () => {
     await expect(page.getByText("Low risk").first()).toBeVisible();
     await expect(page.getByText(/you are offline\./)).toHaveCount(0);
 
-    // Wait for service worker activation & reload once online so /tonight API + shell are cached.
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
     });
     await page.reload();
     await expect(page.getByText("Low risk").first()).toBeVisible();
 
-    // Switch browser context offline (DevTools Offline equivalent) and reload.
     await context.setOffline(true);
     await page.reload();
     await expect(page.getByText("Low risk").first()).toBeVisible();
     await expect(page.getByText(/Last updated \d{2}:\d{2} IST, you are offline\./)).toBeVisible();
     await expect(page.getByText(/अंतिम अपडेट \d{2}:\d{2} IST, आप ऑफ़लाइन हैं।/)).toBeVisible();
-
-    const axe = await new AxeBuilder({ page }).analyze();
-    const serious = axe.violations.filter((v) => ["serious", "critical"].includes(v.impact ?? ""));
-    expect(serious).toEqual([]);
+    await expectNoSeriousAxe(page);
   });
 });

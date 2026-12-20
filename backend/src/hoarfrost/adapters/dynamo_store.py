@@ -440,6 +440,52 @@ class DynamoStore:
         parsed = json.loads(raw)
         return dict(parsed) if isinstance(parsed, dict) else None
 
+    def put_monthly_cache(
+        self,
+        lat_rounded: float,
+        lon_rounded: float,
+        crop_key: str,
+        field_position: str,
+        month_key: str,
+        payload: dict[str, Any],
+        *,
+        ttl: int,
+    ) -> None:
+        item = {
+            "PK": f"CACHE#{lat_rounded:.2f},{lon_rounded:.2f}",
+            "SK": f"MONTH#{month_key}#{crop_key}#{field_position}",
+            "payload_json": json.dumps(payload, sort_keys=True),
+            "ttl": ttl,
+        }
+        self._call(lambda: self._table.put_item(Item=item))
+
+    def get_monthly_cache(
+        self,
+        lat_rounded: float,
+        lon_rounded: float,
+        crop_key: str,
+        field_position: str,
+        month_key: str,
+        *,
+        now: datetime,
+    ) -> dict[str, Any] | None:
+        resp = self._call(
+            lambda: self._table.get_item(
+                Key={
+                    "PK": f"CACHE#{lat_rounded:.2f},{lon_rounded:.2f}",
+                    "SK": f"MONTH#{month_key}#{crop_key}#{field_position}",
+                }
+            )
+        )
+        item = resp.get("Item")
+        if not item or not _is_alive(item.get("ttl"), now):
+            return None
+        raw = item.get("payload_json")
+        if not isinstance(raw, str):
+            return None
+        parsed = json.loads(raw)
+        return dict(parsed) if isinstance(parsed, dict) else None
+
 
 class StoreWeatherCache:
     """Adapts a Store implementation to the WeatherCache port for CachingProvider."""

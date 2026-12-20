@@ -89,7 +89,9 @@ Sourced context (no invented figures):
 | L9 | `GET /scenarios`, per-request replay mode, persistent replay banner, transcript/title label | Built & deployed |
 | L10 | Extensible module registry (`frost`, `livestock`, `heater` at 8 PM), `ModuleCard` UI | Built & deployed |
 | A1 | `/architecture/` route, 6 committed SVGs, text alternatives, `E36` drift guard in `verify_rules.py` | Built & verified locally |
-| H2 | Amplify Hosting deployment + custom `AllowedOrigin` | Pending |
+| F3–F7 | History (`/trends/` → redirected to `/analytics/`), Advisor (rules + local Ollama), Crop suggestions, Saved farms, PWA offline stale banner | Built & deployed (backend) |
+| Polish (D1–D6) | Dual themes (`night field` dark & `paper` light), dynamic left sidebar/drawer, anti-slop home with finite slideshow, Analytics (`GET /households/{id}/analytics` 14d + 12m Open-Meteo Archive), demo-only `/signup/` & `/login/`, 7-section `/architecture/` explainer | Built, backend deployed (`S0`–`S21` live), Playwright `10/10` dual-theme axe clean |
+| H2 | Amplify Hosting deployment + custom `AllowedOrigin` | Blocked by account Amplify app quota (`LimitExceededException`; `campuspilot` untouched) |
 | H3 | Real historical Open-Meteo archive replay fixture (`scripts/fetch_replay.py`) | Optional / pending (`replay_sample_cold.json` is labelled synthetic) |
 | H4 | Native Hindi speaker review of `backend/config/advice.json` | Pending (`reviewed_by: null`) |
 | W1–W6 | Calibration, groups overview, text/voice questions (Transcribe), Scheduler/DLQ, Bedrock phrasing | Roadmap (not built) |

@@ -21,6 +21,7 @@ from hoarfrost.ports.clock import Clock
 from hoarfrost.ports.weather import WeatherResult
 
 DEFAULT_BASE_URL = "https://api.open-meteo.com/v1/forecast"
+DEFAULT_ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 DEFAULT_TIMEOUT_SECONDS = 3.0
 MAX_RETRIES = 2
 BASE_BACKOFF_SECONDS = 0.25
@@ -162,12 +163,13 @@ class OpenMeteoProvider:
         )
         return f"{self._base_url}?{params}"
 
-    def _fetch_url(self, url: str) -> WeatherResult:
+    def _fetch_url(self, url: str, *, timeout_seconds: float | None = None) -> WeatherResult:
         last_error: str = "unknown error"
+        req_timeout = self._timeout_seconds if timeout_seconds is None else timeout_seconds
 
         for attempt in range(self._max_retries + 1):
             try:
-                status, body = self._http_get(url, self._timeout_seconds)
+                status, body = self._http_get(url, req_timeout)
             except (TimeoutError, urllib.error.URLError, OSError) as exc:
                 last_error = f"transport error: {type(exc).__name__}"
                 if attempt < self._max_retries:
@@ -210,3 +212,31 @@ class OpenMeteoProvider:
         """Fetch past hourly model weather via Open-Meteo forecast ``past_days`` (1..92)."""
         clamped = max(1, min(92, int(past_days)))
         return self._fetch_url(self._build_url(lat, lon, past_days=clamped, forecast_days=1))
+
+    def fetch_archive_range(
+        self,
+        lat: float,
+        lon: float,
+        *,
+        start_date: date,
+        end_date: date,
+        archive_url: str = DEFAULT_ARCHIVE_URL,
+    ) -> WeatherResult:
+        """Fetch historical hourly model weather from Open-Meteo Archive API.
+
+        Verified parameters: ``latitude``, ``longitude``, ``start_date``, ``end_date``,
+        ``hourly`` (``temperature_2m,dew_point_2m,cloud_cover,wind_speed_10m``),
+        ``wind_speed_unit=ms``, ``timezone=Asia/Kolkata``.
+        """
+        params = urllib.parse.urlencode(
+            {
+                "latitude": round(lat, 2),
+                "longitude": round(lon, 2),
+                "start_date": start_date.isoformat(),
+                "end_date": end_date.isoformat(),
+                "hourly": ",".join(HOURLY_FIELDS[:4]),
+                "wind_speed_unit": "ms",
+                "timezone": "Asia/Kolkata",
+            }
+        )
+        return self._fetch_url(f"{archive_url}?{params}", timeout_seconds=10.0)

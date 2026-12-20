@@ -134,7 +134,7 @@ export function NightChart({ inputs, thresholdC, fieldPosition }: NightChartProp
                 y={Math.max(padT, Math.min(padT + plotH, thresholdY))}
                 width={plotW}
                 height={Math.max(0, padT + plotH - Math.max(padT, thresholdY))}
-                fill="#ff8a8a"
+                fill="var(--high)"
                 fillOpacity="0.14"
               />
               <line
@@ -142,7 +142,7 @@ export function NightChart({ inputs, thresholdC, fieldPosition }: NightChartProp
                 y1={thresholdY}
                 x2={padL + plotW}
                 y2={thresholdY}
-                stroke="#fbbf24"
+                stroke="var(--watch)"
                 strokeWidth="2"
                 strokeDasharray="6 4"
               />
@@ -150,7 +150,7 @@ export function NightChart({ inputs, thresholdC, fieldPosition }: NightChartProp
                 x={padL + plotW - 4}
                 y={Math.max(padT + 12, thresholdY - 5)}
                 textAnchor="end"
-                fill="#fbbf24"
+                fill="var(--watch)"
                 fontSize="11"
                 fontWeight="700"
               >
@@ -166,16 +166,22 @@ export function NightChart({ inputs, thresholdC, fieldPosition }: NightChartProp
                 y1={yFor(tick)}
                 x2={padL + plotW}
                 y2={yFor(tick)}
-                stroke="#1b2a44"
+                stroke="var(--line)"
                 strokeWidth="1"
               />
-              <text x={padL - 8} y={yFor(tick) + 4} textAnchor="end" fill="#b6c4d8" fontSize="11">
+              <text
+                x={padL - 8}
+                y={yFor(tick) + 4}
+                textAnchor="end"
+                fill="var(--muted)"
+                fontSize="11"
+              >
                 {tick}°C
               </text>
             </g>
           ))}
 
-          <polyline fill="none" stroke="#7ccbf2" strokeWidth="3" points={linePoints} />
+          <polyline fill="none" stroke="var(--cold)" strokeWidth="3" points={linePoints} />
 
           {rows.map((r, i) => (
             <g key={r.isoTime}>
@@ -183,10 +189,18 @@ export function NightChart({ inputs, thresholdC, fieldPosition }: NightChartProp
                 cx={xFor(i)}
                 cy={yFor(r.groundC)}
                 r="4"
-                fill={thresholdC !== null && r.groundC <= thresholdC ? "#ff8a8a" : "#7ccbf2"}
+                fill={
+                  thresholdC !== null && r.groundC <= thresholdC ? "var(--high)" : "var(--cold)"
+                }
               />
               {(i === 0 || i === rows.length - 1 || i % 2 === 0) && (
-                <text x={xFor(i)} y={height - 10} textAnchor="middle" fill="#b6c4d8" fontSize="11">
+                <text
+                  x={xFor(i)}
+                  y={height - 10}
+                  textAnchor="middle"
+                  fill="var(--muted)"
+                  fontSize="11"
+                >
                   {r.hourLabel}
                 </text>
               )}

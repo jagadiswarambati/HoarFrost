@@ -160,3 +160,30 @@ class Store(Protocol):
     ) -> dict[str, Any] | None:
         """Return unexpired advisor context metadata if present."""
         ...
+
+    def put_monthly_cache(
+        self,
+        lat_rounded: float,
+        lon_rounded: float,
+        crop_key: str,
+        field_position: str,
+        month_key: str,
+        payload: dict[str, Any],
+        *,
+        ttl: int,
+    ) -> None:
+        """Cache computed monthly frost aggregate (closed months long TTL, current short)."""
+        ...
+
+    def get_monthly_cache(
+        self,
+        lat_rounded: float,
+        lon_rounded: float,
+        crop_key: str,
+        field_position: str,
+        month_key: str,
+        *,
+        now: datetime,
+    ) -> dict[str, Any] | None:
+        """Return unexpired cached monthly frost aggregate if present."""
+        ...

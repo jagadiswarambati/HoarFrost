@@ -207,3 +207,16 @@ All variables are listed in `.env.example` (names only). No secrets live in the 
   - `basis`: human-readable basis string (e.g. `"14 nights (model weather data, recomputed with the same rules, not sensor readings)"`).
   - `disclaimer`: `"Educational. Confirm with your local KVK or agriculture department."`
 - **Advisor integration:** `POST /advisor/context` includes the `consider` crop shortlist as allowed facts so `"what should I grow instead?"` answers strictly from `crops.json`.
+
+---
+
+## 11. Analytics endpoint contract (PROMPT_POLISH D1, 3.3)
+
+- **Route:** `GET /households/{id}/analytics?months=12`
+- **Query parameter:** `months` — optional integer `1` to `12` (default `12`). Out-of-range or non-integer values return `400` with `code: "invalid_input"`.
+- **Rate limit:** Per-household daily counter `analytics` (30 requests/day; `429 rate_limited`).
+- **Source & caching:**
+  - `nights[]`: last 14 nights from the existing F3 history logic (`stored` or `recomputed`).
+  - `months[]`: per-calendar-month frost aggregates recomputed via the pure `assess_night()` engine from Open-Meteo Historical Archive API (`https://archive-api.open-meteo.com/v1/archive`) plus recent forecast `past_days` gap fill. Closed past months are cached 365 days under `CACHE#{lat},{lon}` / `MONTH#{yyyy-mm}#{crop_key}#{field_position}`; current/recent months are cached 6 hours.
+  - `summary`: `high_nights_12m`, `worst_month`, `coldest_c`, `coldest_date`, `this_winter_vs_last_pct` (computed only when both periods have ≥ 60 nights; else `null`), `first_frost_date`, `last_frost_date`, `longest_high_run`.
+  - `threshold_c`, `crop`, `data_source: "recomputed"`, `note`.

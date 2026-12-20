@@ -1,48 +1,64 @@
-"""Verify WCAG 2.2 AA contrast ratios for PROMPT_FRONTEND.md section 2.2 tokens."""
+"""Verify WCAG 2.2 AA contrast ratios for BOTH Dark ('night field') and Light ('paper') themes."""
 
 from __future__ import annotations
 
-TOKENS: dict[str, str] = {
-    "--night-900": "#0B1220",
-    "--night-800": "#111B2E",
-    "--night-700": "#1B2A44",
-    "--text": "#EAF2FA",
-    "--muted": "#B6C4D8",
-    "--frost": "#7CCBF2",
-    "--low": "#5EE28A",
-    "--watch": "#FBBF24",
-    "--high": "#FF8A8A",
-    "--on-frost": "#04121F",
+DARK_TOKENS: dict[str, str] = {
+    "--bg": "#14181B",
+    "--surface": "#1C2226",
+    "--line": "#2E383E",
+    "--text": "#E9E6DF",
+    "--muted": "#A9B3B8",
+    "--accent": "#E0A94A",
+    "--on-accent": "#14181B",
+    "--cold": "#7FC4D6",
+    "--ok": "#8FBF8F",
+    "--watch": "#E0A94A",
+    "--high": "#F08A7A",
+}
+
+LIGHT_TOKENS: dict[str, str] = {
+    "--bg": "#F6F3EC",
+    "--surface": "#FFFFFF",
+    "--line": "#D9D3C7",
+    "--text": "#1B2428",
+    "--muted": "#56626A",
+    "--accent": "#8A5A00",
+    "--on-accent": "#FFFFFF",
+    "--cold": "#0B5C75",
+    "--ok": "#2F6B3A",
+    "--watch": "#8A5A00",
+    "--high": "#B3362A",
+}
+
+THEMES: dict[str, dict[str, str]] = {
+    "dark": DARK_TOKENS,
+    "light": LIGHT_TOKENS,
 }
 
 # (foreground_token_or_hex, background_token_or_hex, min_ratio, category)
 PAIRS: list[tuple[str, str, float, str]] = [
-    ("--text", "--night-900", 4.5, "text"),
-    ("--text", "--night-800", 4.5, "text"),
-    ("--muted", "--night-900", 4.5, "text"),
-    ("--muted", "--night-800", 4.5, "text"),
-    ("--frost", "--night-900", 4.5, "text"),
-    ("--frost", "--night-800", 4.5, "text"),
-    ("--low", "--night-900", 4.5, "text"),
-    ("--low", "--night-800", 4.5, "text"),
-    ("--watch", "--night-900", 4.5, "text"),
-    ("--watch", "--night-800", 4.5, "text"),
-    ("--high", "--night-900", 4.5, "text"),
-    ("--high", "--night-800", 4.5, "text"),
-    ("--on-frost", "--frost", 4.5, "text"),
-    # Focus ring & semantic indicator UI pairs (WCAG non-text contrast >= 3:1)
-    ("--frost", "--night-900", 3.0, "ui"),
-    ("--frost", "--night-800", 3.0, "ui"),
-    ("--low", "--night-800", 3.0, "ui"),
-    ("--watch", "--night-800", 3.0, "ui"),
-    ("--high", "--night-800", 3.0, "ui"),
-    # Worst-case white text over 75% black scrim on pure white photo pixel (#404040)
-    ("#FFFFFF", "#404040", 4.5, "text"),
+    ("--text", "--bg", 4.5, "text"),
+    ("--text", "--surface", 4.5, "text"),
+    ("--muted", "--bg", 4.5, "text"),
+    ("--muted", "--surface", 4.5, "text"),
+    ("--accent", "--bg", 4.5, "text"),
+    ("--accent", "--surface", 4.5, "text"),
+    ("--on-accent", "--accent", 4.5, "text"),
+    ("--cold", "--bg", 4.5, "text"),
+    ("--cold", "--surface", 4.5, "text"),
+    ("--ok", "--bg", 4.5, "text"),
+    ("--ok", "--surface", 4.5, "text"),
+    ("--watch", "--bg", 4.5, "text"),
+    ("--watch", "--surface", 4.5, "text"),
+    ("--high", "--bg", 4.5, "text"),
+    ("--high", "--surface", 4.5, "text"),
+    # Focus ring & semantic UI indicators (WCAG 1.4.11 non-text >= 3.0:1)
+    ("--cold", "--bg", 3.0, "ui"),
+    ("--cold", "--surface", 3.0, "ui"),
+    ("--ok", "--surface", 3.0, "ui"),
+    ("--watch", "--surface", 3.0, "ui"),
+    ("--high", "--surface", 3.0, "ui"),
 ]
-
-
-def _resolve(color: str) -> str:
-    return TOKENS.get(color, color)
 
 
 def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
@@ -62,24 +78,39 @@ def _relative_luminance(hex_color: str) -> float:
     return 0.2126 * _channel(r) + 0.7152 * _channel(g) + 0.0722 * _channel(b)
 
 
-def contrast_ratio(fg: str, bg: str) -> float:
-    l1 = _relative_luminance(_resolve(fg))
-    l2 = _relative_luminance(_resolve(bg))
+def contrast_ratio(fg_hex: str, bg_hex: str) -> float:
+    l1 = _relative_luminance(fg_hex)
+    l2 = _relative_luminance(bg_hex)
     lighter, darker = (l1, l2) if l1 >= l2 else (l2, l1)
     return (lighter + 0.05) / (darker + 0.05)
 
 
 def main() -> int:
     failed = False
-    for fg, bg, minimum, category in PAIRS:
-        ratio = contrast_ratio(fg, bg)
-        ok = ratio >= minimum
-        status = "PASS" if ok else "FAIL"
-        print(
-            f"[{status}] ({category:4s}) {fg:10s} on {bg:11s}: {ratio:5.2f}:1 (min {minimum:.1f}:1)"
-        )
-        if not ok:
-            failed = True
+    for theme_name, tokens in THEMES.items():
+        for fg, bg, minimum, category in PAIRS:
+            fg_hex = tokens.get(fg, fg)
+            bg_hex = tokens.get(bg, bg)
+            ratio = contrast_ratio(fg_hex, bg_hex)
+            ok = ratio >= minimum
+            status = "PASS" if ok else "FAIL"
+            print(
+                f"[{status}] ({theme_name:5s} {category:4s}) {fg:10s} on {bg:10s}: "
+                f"{ratio:5.2f}:1 (min {minimum:.1f}:1)"
+            )
+            if not ok:
+                failed = True
+
+    # White text over >=70% black scrim on worst-case white pixel (#4D4D4D)
+    scrim_ratio = contrast_ratio("#FFFFFF", "#4D4D4D")
+    scrim_ok = scrim_ratio >= 4.5
+    print(
+        f"[{'PASS' if scrim_ok else 'FAIL'}] (hero  text) #FFFFFF    on #4D4D4D   : "
+        f"{scrim_ratio:5.2f}:1 (min 4.5:1)"
+    )
+    if not scrim_ok:
+        failed = True
+
     return 1 if failed else 0
 
 

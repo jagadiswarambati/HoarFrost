@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Noto_Sans_Devanagari } from "next/font/google";
+import { Inter, Noto_Sans_Devanagari, Source_Serif_4 } from "next/font/google";
 import type { ReactNode } from "react";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { Footer } from "@/components/ui/Footer";
-import { NavBar } from "@/components/ui/NavBar";
+import { SidebarShell } from "@/components/ui/SidebarShell";
 import "./globals.css";
 
 const inter = Inter({
@@ -11,6 +11,13 @@ const inter = Inter({
   weight: ["400", "600", "700"],
   display: "swap",
   variable: "--font-inter",
+});
+
+const sourceSerif = Source_Serif_4({
+  subsets: ["latin"],
+  weight: ["600", "700"],
+  display: "swap",
+  variable: "--font-serif",
 });
 
 const notoDevanagari = Noto_Sans_Devanagari({
@@ -21,34 +28,40 @@ const notoDevanagari = Noto_Sans_Devanagari({
 });
 
 export const metadata: Metadata = {
-  title: "Hoarfrost — Cold-night action agent",
+  title: "Hoarfrost — Cold-night frost risk and actions",
   description:
-    "Designed for farming households in India. Frost risk uses a transparent rule-based heuristic; evening alerts are simulated calls inside this web app.",
+    "Cold-night frost action agent for farming households in India. Transparent rule-based heuristic and simulated voice calls.",
   manifest: "/manifest.webmanifest",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0B1220",
+  themeColor: "#14181B",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${notoDevanagari.variable}`}>
+    <html
+      lang="en"
+      data-theme="dark"
+      suppressHydrationWarning
+      className={`${inter.variable} ${sourceSerif.variable} ${notoDevanagari.variable}`}
+    >
+      <head>
+        {/* Synchronous static theme initializer avoids dangerouslySetInnerHTML (RULES S-11). */}
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+        <script src="/theme-init.js" />
+      </head>
       <body>
         <a href="#main-content" className="skip-link">
           Skip to main content
         </a>
         <noscript>
           <div className="noscript-banner" role="alert">
-            JavaScript is disabled. Hoarfrost needs JavaScript to load forecasts and play the
+            JavaScript is disabled. Hoarfrost needs JavaScript to load weather data and play the
             simulated Hindi voice alert. Enable JavaScript and reload this page.
           </div>
         </noscript>
-        <NavBar />
-        <main id="main-content" className="site-main">
-          {children}
-        </main>
-        <Footer />
+        <SidebarShell footer={<Footer />}>{children}</SidebarShell>
         <ServiceWorkerRegister />
       </body>
     </html>

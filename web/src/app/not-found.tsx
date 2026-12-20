@@ -16,7 +16,7 @@ export default function NotFoundPage() {
           Back to home
         </Link>
         <Link href="/architecture/" className="btn btn-secondary">
-          How it works
+          Architecture
         </Link>
       </div>
     </Card>

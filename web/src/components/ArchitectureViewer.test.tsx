@@ -16,8 +16,14 @@ const fixtureIndex: ArchitectureIndex = {
 };
 
 describe("ArchitectureViewer", () => {
-  it("renders commit metadata, TOC, diagram alt text, and expandable text version", () => {
+  it("renders heading, sections, commit metadata, TOC, diagram alt text, and expandable text version", () => {
     render(<ArchitectureViewer data={fixtureIndex} />);
+    expect(
+      screen.getByRole("heading", { name: "System design and operating limits" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /1\. About the project/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /2\. Evening workflow/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /7\. Honesty and limits/i })).toBeInTheDocument();
     expect(screen.getByText(/f13c6e3/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "1. System context" })).toHaveAttribute(
       "href",

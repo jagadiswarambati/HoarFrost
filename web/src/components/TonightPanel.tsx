@@ -101,7 +101,7 @@ export function TonightPanel({ data, profile, headingRef }: TonightPanelProps) {
         <div className="badge-row" style={{ marginBottom: 0 }}>
           <ShareWhatsApp data={data} />
           <Link href="/architecture/" className="btn btn-ghost">
-            How it works
+            Architecture
           </Link>
         </div>
       </section>
@@ -112,7 +112,7 @@ export function TonightPanel({ data, profile, headingRef }: TonightPanelProps) {
         </h2>
         <p className="muted-text">
           Formula: <code>t_ground = t_2m - A × (1 - cloud/100) × max(0, 1 - wind/B) - site</code>{" "}
-          (heuristic, unreviewed thresholds; see <Link href="/architecture/">How it works</Link>).
+          (heuristic, unreviewed thresholds; see <Link href="/architecture/">Architecture</Link>).
         </p>
 
         <div className="table-wrap">

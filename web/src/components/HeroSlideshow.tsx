@@ -19,6 +19,8 @@ interface NavigatorWithConnection extends Navigator {
   connection?: NetworkInformationLike;
 }
 
+export const SLIDE_DURATION_MS = 6000;
+
 export function shouldUseStaticSlide(): boolean {
   if (typeof window === "undefined") {
     return false;
@@ -39,12 +41,17 @@ export function shouldUseStaticSlide(): boolean {
   return false;
 }
 
+/**
+ * Finite single-pass hero slideshow (PROMPT_POLISH D2 + ADR-0008):
+ * cross-fades once through the photos (~6 s each), stops permanently on the final photo
+ * (never loops), pauses while hovered or focused, and shows only slide 1 on reduced motion / Save-Data.
+ */
 export function HeroSlideshow({
   slides,
-  paused,
+  paused = false,
 }: {
   slides: readonly SlideAsset[];
-  paused: boolean;
+  paused?: boolean;
 }) {
   const [staticOnly, setStaticOnly] = useState(false);
   const [loadedExtra, setLoadedExtra] = useState(false);
@@ -54,8 +61,8 @@ export function HeroSlideshow({
   useEffect(() => {
     const forceStatic = shouldUseStaticSlide();
     if (forceStatic) {
-      window.setTimeout(() => setStaticOnly(true), 0);
-      return;
+      const id = window.setTimeout(() => setStaticOnly(true), 0);
+      return () => window.clearTimeout(id);
     }
 
     let cancelled = false;
@@ -93,23 +100,24 @@ export function HeroSlideshow({
 
   const candidates = staticOnly || !loadedExtra ? slides.slice(0, 1) : slides;
   const visibleSlides = candidates.filter((slide) => !failedIds[slide.id]);
+  const lastIndex = Math.max(0, visibleSlides.length - 1);
+  const clampedIndex = Math.min(activeIndex, lastIndex);
+  const finished = !staticOnly && loadedExtra && clampedIndex >= lastIndex;
 
   useEffect(() => {
-    if (staticOnly || paused || visibleSlides.length <= 1) {
+    if (staticOnly || paused || visibleSlides.length <= 1 || clampedIndex >= lastIndex) {
       return;
     }
-    const timer = window.setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % visibleSlides.length);
-    }, 8000);
-    return () => window.clearInterval(timer);
-  }, [staticOnly, paused, visibleSlides.length]);
-
-  const currentIdx = visibleSlides.length > 0 ? activeIndex % visibleSlides.length : 0;
+    const timer = window.setTimeout(() => {
+      setActiveIndex((prev) => Math.min(prev + 1, lastIndex));
+    }, SLIDE_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [staticOnly, paused, visibleSlides.length, clampedIndex, lastIndex]);
 
   return (
-    <div className="hero-media" aria-hidden="true">
+    <div className="hero-media" aria-hidden="true" data-finished={finished ? "true" : "false"}>
       {visibleSlides.map((slide, idx) => {
-        const isActive = idx === currentIdx;
+        const isActive = idx === clampedIndex;
         return (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -124,7 +132,7 @@ export function HeroSlideshow({
             decoding={idx === 0 ? "sync" : "async"}
             className={
               isActive
-                ? staticOnly || paused
+                ? staticOnly || paused || finished
                   ? "hero-slide hero-slide-active hero-slide-paused"
                   : "hero-slide hero-slide-active"
                 : "hero-slide"

@@ -49,6 +49,14 @@ from hoarfrost.domain.advice import (
     load_advice,
     render_call,
 )
+from hoarfrost.domain.analytics import (
+    MonthlyFrostStat,
+    aggregate_analytics,
+    group_points_by_ist_anchor,
+    month_date_bounds,
+    month_keys_ending_at,
+    parse_analytics_months,
+)
 from hoarfrost.domain.config import load_thresholds
 from hoarfrost.domain.crops import compute_crop_suggestions, load_crops
 from hoarfrost.domain.errors import NotFound, UpstreamUnavailable
@@ -110,6 +118,7 @@ ALLOWED_METHODS_BY_PATH: dict[str, frozenset[str]] = {
     "/households/{id}": frozenset({"GET"}),
     "/households/{id}/history": frozenset({"GET"}),
     "/households/{id}/suggestions": frozenset({"GET"}),
+    "/households/{id}/analytics": frozenset({"GET"}),
     "/tonight/{id}": frozenset({"GET"}),
     "/calls/{id}/run": frozenset({"POST"}),
     "/actions/{id}/{action_id}/confirm": frozenset({"POST"}),
@@ -346,6 +355,8 @@ def _match_allowed_methods(path: str) -> frozenset[str] | None:
         return ALLOWED_METHODS_BY_PATH.get("/households/{id}/history")
     if len(parts) == 3 and parts[0] == "households" and parts[2] == "suggestions":
         return ALLOWED_METHODS_BY_PATH.get("/households/{id}/suggestions")
+    if len(parts) == 3 and parts[0] == "households" and parts[2] == "analytics":
+        return ALLOWED_METHODS_BY_PATH.get("/households/{id}/analytics")
     if len(parts) == 3 and parts[0] == "calls" and parts[2] == "run":
         return ALLOWED_METHODS_BY_PATH.get("/calls/{id}/run")
     if len(parts) == 4 and parts[0] == "actions" and parts[3] == "confirm":
@@ -702,6 +713,140 @@ def get_household_suggestions(household_id: str) -> Response[dict[str, Any]]:
         },
     )
     return _json_response(200, suggestions.model_dump(mode="json"))
+
+
+CLOSED_MONTH_CACHE_TTL = timedelta(days=365)
+CURRENT_MONTH_CACHE_TTL = timedelta(hours=6)
+
+
+@app.get("/households/<household_id>/analytics")
+def get_household_analytics(household_id: str) -> Response[dict[str, Any]]:
+    """Return last 14 nights plus 12-month recomputed frost aggregates (PROMPT_POLISH D1, 3.3)."""
+    try:
+        hh_id = parse_household_id(household_id)
+    except ValueError:
+        return _error_response(400, "invalid_input", "Malformed household id.")
+
+    raw_months = app.current_event.get_query_string_value(name="months")
+    try:
+        months = parse_analytics_months(raw_months)
+    except ValueError:
+        return _error_response(
+            400, "invalid_input", "Query param 'months' must be an integer 1..12."
+        )
+
+    now = _CLOCK.now()
+    store = _get_store()
+    profile = store.get_household(hh_id, now=now)
+    if profile is None:
+        return _error_response(404, "not_found", "Household not found.")
+
+    yyyymmdd = now.astimezone(IST).strftime("%Y%m%d")
+    try:
+        store.increment_daily_counter(
+            hh_id,
+            yyyymmdd,
+            "analytics",
+            limit=DAILY_CAPS["analytics"],
+            ttl=int((now + COUNTER_TTL).timestamp()),
+            now=now,
+        )
+    except RateLimitExceeded:
+        return _error_response(429, "rate_limited", "Daily analytics limit reached.")
+
+    today_anchor = night_anchor_date(now)
+    history_resp, hist_unavailable = _compute_history(profile, store, now, 14)
+
+    config = load_thresholds()
+    month_keys = month_keys_ending_at(today_anchor, months)
+    effective_crops = tuple(profile.crops) if profile.crops else ()
+    crop_key = ",".join(sorted(c.value for c in effective_crops)) or "sensitive"
+    r_lat = round(profile.lat_rounded, 2)
+    r_lon = round(profile.lon_rounded, 2)
+    pos_key = profile.field_position.value
+
+    cached_months: dict[str, MonthlyFrostStat] = {}
+    uncached_keys: list[str] = []
+    for mk in month_keys:
+        hit = store.get_monthly_cache(r_lat, r_lon, crop_key, pos_key, mk, now=now)
+        if hit is not None:
+            cached_months[mk] = MonthlyFrostStat.model_validate(hit)
+        else:
+            uncached_keys.append(mk)
+
+    raw_points_by_anchor: dict[date, list[HourlyPoint]] = {}
+    partial_data = hist_unavailable
+    if uncached_keys:
+        live_provider = _get_weather_live()
+        fetch_archive = getattr(live_provider, "fetch_archive_range", None)
+        if callable(fetch_archive):
+            first_start, _ = month_date_bounds(uncached_keys[0])
+            _, last_end = month_date_bounds(uncached_keys[-1])
+            safe_end = min(last_end + timedelta(days=1), today_anchor - timedelta(days=2))
+            if safe_end >= first_start:
+                try:
+                    archive_res = fetch_archive(
+                        r_lat, r_lon, start_date=first_start, end_date=safe_end
+                    )
+                    bucketed = group_points_by_ist_anchor(archive_res.points)
+                    raw_points_by_anchor.update(bucketed)
+                except UpstreamUnavailable:
+                    partial_data = True
+        else:
+            partial_data = True
+
+        # Supplement the newest days (archive lags 2-5 days) via forecast past_days if available.
+        fetch_past = getattr(live_provider, "fetch_past_hourly", None)
+        if callable(fetch_past):
+            try:
+                recent = fetch_past(r_lat, r_lon, past_days=14)
+                for anchor_dt, pts in group_points_by_ist_anchor(recent.points).items():
+                    if anchor_dt not in raw_points_by_anchor:
+                        raw_points_by_anchor[anchor_dt] = pts
+            except UpstreamUnavailable:
+                partial_data = True
+
+    resp = aggregate_analytics(
+        recent_nights=history_resp.nights,
+        month_keys=month_keys,
+        cached_months=cached_months,
+        raw_points_by_anchor=raw_points_by_anchor,
+        crops=profile.crops,
+        field_position=profile.field_position,
+        config=config,
+        partial_data=partial_data,
+    )
+
+    # Persist newly computed months (closed months: 365 days; current/recent month: 6 hours).
+    closed_cutoff = today_anchor - timedelta(days=5)
+    for stat in resp.months:
+        if stat.month in cached_months or stat.nights_total == 0:
+            continue
+        _, m_end = month_date_bounds(stat.month)
+        ttl_delta = CLOSED_MONTH_CACHE_TTL if m_end < closed_cutoff else CURRENT_MONTH_CACHE_TTL
+        store.put_monthly_cache(
+            r_lat,
+            r_lon,
+            crop_key,
+            pos_key,
+            stat.month,
+            stat.model_dump(mode="json"),
+            ttl=int((now + ttl_delta).timestamp()),
+        )
+
+    metrics.add_metric(name="AnalyticsRequests", unit=MetricUnit.Count, value=1)
+    logger.info(
+        "Household analytics computed",
+        extra={
+            "request_id": _request_id(),
+            "hh_ref": hash_household_ref(hh_id),
+            "months_requested": months,
+            "months_returned": len(resp.months),
+            "high_nights": resp.summary.high_nights_12m,
+            "partial_data": partial_data,
+        },
+    )
+    return _json_response(200, resp.model_dump(mode="json"))
 
 
 @app.get("/tonight/<household_id>")

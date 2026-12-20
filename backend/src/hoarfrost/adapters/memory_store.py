@@ -250,3 +250,38 @@ class MemoryStore:
             return None
         payload = item["payload"]
         return dict(payload) if isinstance(payload, dict) else None
+
+    def put_monthly_cache(
+        self,
+        lat_rounded: float,
+        lon_rounded: float,
+        crop_key: str,
+        field_position: str,
+        month_key: str,
+        payload: dict[str, Any],
+        *,
+        ttl: int,
+    ) -> None:
+        pk = f"CACHE#{lat_rounded:.2f},{lon_rounded:.2f}"
+        sk = f"MONTH#{month_key}#{crop_key}#{field_position}"
+        with self._lock:
+            self._items[(pk, sk)] = {"payload": dict(payload), "ttl": ttl}
+
+    def get_monthly_cache(
+        self,
+        lat_rounded: float,
+        lon_rounded: float,
+        crop_key: str,
+        field_position: str,
+        month_key: str,
+        *,
+        now: datetime,
+    ) -> dict[str, Any] | None:
+        pk = f"CACHE#{lat_rounded:.2f},{lon_rounded:.2f}"
+        sk = f"MONTH#{month_key}#{crop_key}#{field_position}"
+        with self._lock:
+            item = self._items.get((pk, sk))
+        if item is None or not _is_alive(int(item["ttl"]), now):
+            return None
+        payload = item["payload"]
+        return dict(payload) if isinstance(payload, dict) else None

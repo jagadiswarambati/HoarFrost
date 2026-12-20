@@ -1,4 +1,3 @@
-import Link from "next/link";
 import bgManifest from "@/lib/bgManifest.json";
 import { ForgetAllButton } from "./ForgetAllButton";
 import { PhotoCredit } from "./PhotoCredit";
@@ -12,7 +11,6 @@ export function Footer({ photoCredit }: { photoCredit?: string }) {
         <p className="footer-meta">
           Hoarfrost uses a transparent rule-based heuristic, not a validated agronomic model.
           Evening voice alerts are simulated calls inside this web app, not real telephony.{" "}
-          <Link href="/architecture/">How it works</Link> · <Link href="/farms/">My farms</Link> ·{" "}
           <ForgetAllButton />
         </p>
         <div className="footer-row">

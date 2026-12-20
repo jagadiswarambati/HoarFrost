@@ -18,12 +18,14 @@ import { NavBar } from "./NavBar";
 import { PhotoCredit } from "./PhotoCredit";
 import { Skeleton } from "./Skeleton";
 import { Stat } from "./Stat";
+import { ThemeToggle } from "./ThemeToggle";
 import { Toast } from "./Toast";
 
-describe("UI design system components (F0)", () => {
+describe("UI design system components (F0 + Polish)", () => {
   beforeEach(() => {
     window.localStorage.clear();
     document.documentElement.lang = "en";
+    document.documentElement.setAttribute("data-theme", "dark");
   });
 
   it("renders Button variants, Card, Badge, Chip, Stat, Meter, Toast, Skeleton", () => {
@@ -76,28 +78,30 @@ describe("UI design system components (F0)", () => {
     expect(window.localStorage.getItem("hoarfrost_lang")).toBe("hi");
   });
 
-  it("NavBar hides unbuilt routes and toggles mobile menu disclosure", () => {
-    render(<NavBar />);
-    expect(screen.getByRole("link", { name: "Home" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Tonight" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "My farms" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Trends" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Advisor" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "How it works" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
-
-    const menuBtn = screen.getByRole("button", { name: "Menu" });
-    expect(menuBtn).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(menuBtn);
-    expect(screen.getByRole("button", { name: "Close" })).toHaveAttribute("aria-expanded", "true");
+  it("ThemeToggle toggles data-theme, aria-pressed, and persists in localStorage", () => {
+    render(<ThemeToggle />);
+    const btn = screen.getByRole("button", { name: "Dark theme" });
+    expect(btn).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(btn);
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    expect(window.localStorage.getItem("hoarfrost.theme.v1")).toBe("light");
+    expect(screen.getByRole("button", { name: "Light theme" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
   });
 
-  it("Footer renders honesty notice, How it works link, photo credit slot, and version", () => {
+  it("NavBar renders wordmark and ThemeToggle without How it works", () => {
+    render(<NavBar />);
+    expect(screen.getByRole("link", { name: "Hoarfrost" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("button", { name: "Dark theme" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "How it works" })).not.toBeInTheDocument();
+  });
+
+  it("Footer renders honesty notice, photo credit slot, and version without How it works", () => {
     render(<Footer />);
     expect(screen.getByText(/transparent rule-based heuristic/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "How it works" }).getAttribute("href")).toMatch(
-      /^\/architecture\/?$/
-    );
+    expect(screen.queryByRole("link", { name: "How it works" })).not.toBeInTheDocument();
     expect(screen.getByText(/Version:/i)).toBeInTheDocument();
   });
 });
