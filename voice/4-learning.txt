@@ -1,0 +1,1 @@
+As a solo builder, I learned that AWS is powerful but somewhat complex for a beginner. IAM, SAM templates and API Gateway settings take time to understand. Going serverless taught me to design for failure, keep costs close to zero, and make every claim in the app honest. Thank you for watching. The repo and the live link are on screen.
